@@ -53,5 +53,8 @@
 		"typebox": {
 			"optional": true
 		}
+	},
+	"dependencies": {
+		"marked": "^18.3.0"
 	}
 }

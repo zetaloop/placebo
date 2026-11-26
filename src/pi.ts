@@ -5,6 +5,7 @@ import type {
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
 import { definition, highlight, type Passage } from "./highlight.ts";
+import { markdown } from "./markdown.ts";
 import { References } from "./references.ts";
 
 export default function (pi: ExtensionAPI) {
@@ -30,8 +31,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_tree", (_, ctx) => restore(ctx));
 
 	pi.registerMarkdownTransformer(
-		(text, { isStreaming }) =>
-			refs.text(isStreaming ? text.replace(/\[\[hl:[\w-]{0,8}\]?$/, "") : text),
+		(text, { isStreaming }) => markdown(text, refs, isStreaming),
 		{ messageTypes: ["assistant"] },
 	);
 	pi.on("tool_call", (event) => {
@@ -42,7 +42,7 @@ export default function (pi: ExtensionAPI) {
 		if (message.role !== "assistant" || !refs.size) return;
 		const content = message.content.map((part) => {
 			if (part.type === "text" && !ctx.hasUI && part.text.includes("[[hl:"))
-				return { ...part, text: refs.text(part.text) };
+				return { ...part, text: markdown(part.text, refs) };
 			if (part.type !== "toolCall" || part.name === "highlight") return part;
 			const args = structuredClone(part.arguments);
 			return refs.arguments(args) ? { ...part, arguments: args } : part;

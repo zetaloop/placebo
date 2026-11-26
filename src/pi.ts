@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
+import { Messages, mask } from "./context.ts";
 import { definition, highlight, type Passage } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { installIntent } from "./pi-intent.ts";
@@ -12,8 +13,14 @@ import { References } from "./references.ts";
 export default function (pi: ExtensionAPI) {
 	const { categories, injectHighlightAfterTools } = readConfig();
 	const refs = new References();
+	const additions = new Messages();
+	function remember(id: string, passages: Passage[]) {
+		refs.remember(categories, passages);
+		additions.remember(id, categories, passages);
+	}
 	function restore(ctx: ExtensionContext) {
 		refs.clear();
+		additions.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type !== "message") continue;
 			const msg = entry.message;
@@ -22,8 +29,8 @@ export default function (pi: ExtensionAPI) {
 				msg.toolName === "highlight" &&
 				!msg.isError
 			)
-				refs.remember(
-					categories,
+				remember(
+					msg.toolCallId,
 					(msg.details as { items: Passage[] } | undefined)?.items ?? [],
 				);
 		}
@@ -55,13 +62,67 @@ export default function (pi: ExtensionAPI) {
 	if (!Object.keys(categories).length) return;
 	if (injectHighlightAfterTools?.length)
 		installIntent(pi, injectHighlightAfterTools);
+	if (Object.values(categories).some((rule) => rule.mask))
+		pi.on("context_with_system", ({ messages }) => ({
+			messages: messages.map((message) => {
+				if (message.role === "assistant")
+					return {
+						...message,
+						content: message.content.map((part) =>
+							part.type === "toolCall" &&
+							part.name === "highlight" &&
+							Array.isArray(part.arguments.items)
+								? {
+										...part,
+										arguments: {
+											...part.arguments,
+											items: part.arguments.items.map((item) =>
+												mask(item, categories),
+											),
+										},
+									}
+								: part,
+						),
+					};
+				if (
+					message.role === "toolResult" &&
+					message.toolName === "highlight" &&
+					message.details &&
+					typeof message.details === "object" &&
+					"items" in message.details &&
+					Array.isArray(message.details.items)
+				)
+					return {
+						...message,
+						details: {
+							...message.details,
+							items: message.details.items.map((item) =>
+								mask(item, categories),
+							),
+						},
+					};
+				return message;
+			}),
+		}));
+	if (Object.values(categories).some((rule) => rule.message))
+		pi.on("before_provider_request", ({ payload }) =>
+			additions.project(payload),
+		);
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",
 		...definition(categories),
-		async execute(_, input) {
+		async execute(id, input, _signal, _update, ctx) {
+			if (
+				input.items.some(({ kind }) => categories[kind]?.message) &&
+				!ctx.model?.api.includes("responses") &&
+				ctx.model?.api !== "openai-completions"
+			)
+				throw new Error(
+					`Configured role messages need an OpenAI Responses or Chat Completions payload (current API: ${ctx.model?.api})`,
+				);
 			const { passages, results } = highlight(categories, input);
-			refs.remember(categories, passages);
+			remember(id, passages);
 			return {
 				content: [{ type: "text", text: JSON.stringify(results) }],
 				details: { items: passages },

@@ -12,6 +12,13 @@ const Settings = Type.Object({
 			display: Type.Optional(Type.Enum(["inline", "spam"])),
 			response: Type.Optional(Type.String({ pattern: "\\S" })),
 			reject: Type.Optional(Type.Boolean()),
+			mask: Type.Optional(Type.Boolean()),
+			message: Type.Optional(
+				Type.Object({
+					role: Type.Enum(["system", "developer", "user", "assistant"]),
+					content: Type.String({ pattern: "\\S" }),
+				}),
+			),
 		}),
 	),
 	injectHighlightAfterTools: Type.Optional(

@@ -7,6 +7,16 @@
 		"com.openai": {
 			"hooks": {
 				"hooks": {
+					"PreToolUse": [
+						{
+							"hooks": [
+								{
+									"type": "command",
+									"command": "node -e \"import(require('node:url').pathToFileURL(process.env.PLUGIN_ROOT+'/dist/codex.js'))\""
+								}
+							]
+						}
+					],
 					"PostToolUse": [
 						{
 							"hooks": [

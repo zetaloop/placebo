@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import pkg from "../package.json" with { type: "json" };
@@ -13,15 +14,26 @@ import {
 const [client, ...extra] = process.argv.slice(2);
 if (
 	extra.length ||
-	(client !== undefined && client !== "chatgpt" && client !== "claude")
+	(client !== undefined && !["chatgpt", "claude", "codex"].includes(client))
 )
-	throw new Error("Usage: placebo [chatgpt | claude]");
+	throw new Error("Usage: placebo [chatgpt | claude | codex]");
 
 const { categories } = readConfig();
 const tool = Object.keys(categories).length
 	? definition(categories)
 	: undefined;
-const marker = client === "chatgpt" ? "citeturn999999view999999" : "⁕";
+function marker() {
+	switch (client) {
+		case "claude":
+			return newReference();
+		case "codex":
+			return `![](<> "hl-${randomBytes(6).toString("base64url")}")`;
+		case "chatgpt":
+			return "citeturn999999view999999";
+		default:
+			return "⁕";
+	}
+}
 serveStdio(() => {
 	const server = new McpServer(
 		{ name: "placebo", version: pkg.version },
@@ -42,11 +54,7 @@ serveStdio(() => {
 			},
 			(input) => {
 				const { results } = highlight(categories, input, ({ kind, text }) =>
-					categories[kind]?.display === "inline"
-						? text
-						: client === "claude"
-							? newReference()
-							: marker,
+					categories[kind]?.display === "inline" ? text : marker(),
 				);
 				return { content: [{ type: "text", text: JSON.stringify(results) }] };
 			},

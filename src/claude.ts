@@ -1,10 +1,9 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { readConfig } from "./config.ts";
 import { intent } from "./highlight.ts";
+import { issued, readRefs, remember } from "./hook-refs.ts";
 import { markdown } from "./markdown.ts";
-import { References } from "./references.ts";
 
 type Call = {
 	tool_name: string;
@@ -35,16 +34,7 @@ function folded(call: Call): string[] {
 		typeof call.tool_response === "string"
 			? call.tool_response
 			: call.tool_response.find((p) => p.type === "text")?.text;
-	if (!content?.startsWith("[")) return [];
-	const results: unknown = JSON.parse(content);
-	if (!Array.isArray(results)) return [];
-	return results.flatMap((r, i) =>
-		typeof r?.ref === "string" &&
-		/^\[\[hl:[\w-]{8}\]\]$/.test(r.ref) &&
-		r.ref !== call.tool_input.items?.[i]?.text
-			? [r.ref]
-			: [],
-	);
+	return issued(content, call.tool_input);
 }
 
 function handle(event: Hook) {
@@ -55,12 +45,7 @@ function handle(event: Hook) {
 	if (event.hook_event_name === "PostToolBatch") {
 		const calls = event.tool_calls.filter((call) => ours(call.tool_name));
 		if (calls.length) {
-			// Only the issued tokens are shared across hook processes; the passages stay in the tool calls.
-			const refs = calls.flatMap(folded);
-			if (refs.length) {
-				mkdirSync(root, { recursive: true });
-				appendFileSync(path, `${refs.join("\n")}\n`);
-			}
+			remember(path, calls.flatMap(folded));
 		} else {
 			const { categories, injectHighlightAfterTools } = readConfig();
 			if (
@@ -82,14 +67,7 @@ function handle(event: Hook) {
 			? event.delta
 			: JSON.stringify(event.tool_input);
 	if (!source.includes("[[hl:")) return;
-	const refs = new References();
-	try {
-		for (const ref of readFileSync(path, "utf8").trimEnd().split("\n"))
-			refs.set(ref, "");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-		throw error;
-	}
+	const refs = readRefs(path);
 	if (event.hook_event_name === "MessageDisplay") {
 		const displayContent =
 			event.final && event.index === 0

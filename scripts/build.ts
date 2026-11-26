@@ -26,7 +26,7 @@ await build({
 });
 
 await build({
-	entryPoints: ["src/mcp.ts", "src/claude.ts"],
+	entryPoints: ["src/mcp.ts", "src/claude.ts", "src/codex.ts"],
 	outdir: "dist",
 	bundle: true,
 	format: "esm",

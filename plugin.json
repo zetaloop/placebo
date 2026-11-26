@@ -2,5 +2,23 @@
 	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
 	"name": "placebo",
 	"version": "0.1.0",
-	"description": "An agent spam filter."
+	"description": "An agent spam filter.",
+	"extensions": {
+		"com.openai": {
+			"hooks": {
+				"hooks": {
+					"PostToolUse": [
+						{
+							"hooks": [
+								{
+									"type": "command",
+									"command": "node -e \"import(require('node:url').pathToFileURL(process.env.PLUGIN_ROOT+'/dist/codex.js'))\""
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+	}
 }

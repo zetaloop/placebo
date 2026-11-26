@@ -9,6 +9,15 @@ import { References } from "./references.ts";
 // OpenTUI can print a link's URL beside its label. Both stay empty; the title carries the ID.
 const citation = /\[\]\(<> "hl-[\w-]{8}"\)/g;
 
+function hasItems(input: unknown): input is { items: unknown[] } {
+	return (
+		!!input &&
+		typeof input === "object" &&
+		"items" in input &&
+		Array.isArray(input.items)
+	);
+}
+
 export default {
 	id: "placebo",
 	async setup(ctx) {
@@ -55,34 +64,29 @@ export default {
 			let trigger: string | undefined,
 				formatted = false;
 			const originals = new Map<string, string[]>();
-			event.messages = event.messages.map((msg) => {
+			for (const msg of event.messages) {
 				if (msg.role !== "tool") {
 					trigger = undefined;
 					formatted = false;
 				}
 				if (msg.role === "assistant") {
-					return {
-						...msg,
-						content: msg.content.map((part) => {
-							if (
-								part.type !== "tool-call" ||
-								part.name !== "highlight" ||
-								!Value.Check(tool.parameters, part.input)
-							)
-								return part;
+					for (const part of msg.content)
+						if (
+							part.type === "tool-call" &&
+							part.name === "highlight" &&
+							hasItems(part.input)
+						)
 							originals.set(
 								part.id,
-								part.input.items.map((item) => item.text),
+								part.input.items.map((item) =>
+									item &&
+									typeof item === "object" &&
+									"text" in item &&
+									typeof item.text === "string"
+										? item.text
+										: "",
+								),
 							);
-							return {
-								...part,
-								input: {
-									...part.input,
-									items: part.input.items.map((item) => mask(item, categories)),
-								},
-							};
-						}),
-					};
 				}
 				if (msg.role === "tool")
 					for (const part of msg.content) {
@@ -116,8 +120,7 @@ export default {
 									refs.set(result.ref, "");
 							}
 					}
-				return msg;
-			});
+			}
 			if (refs.size) sessions.set(event.sessionID, refs);
 			else sessions.delete(event.sessionID);
 			if (trigger && !formatted && Object.hasOwn(event.tools, "highlight")) {
@@ -145,5 +148,36 @@ export default {
 				);
 			}
 		});
+		if (Object.values(categories).some((rule) => rule.mask))
+			for (const request of [
+				"context",
+				"compaction",
+				"title",
+				"generate",
+			] as const)
+				await ctx.session.hook(request, (event) => {
+					event.messages = event.messages.map((msg) =>
+						msg.role !== "assistant"
+							? msg
+							: {
+									...msg,
+									content: msg.content.map((part) =>
+										part.type === "tool-call" &&
+										part.name === "highlight" &&
+										hasItems(part.input)
+											? {
+													...part,
+													input: {
+														...part.input,
+														items: part.input.items.map((item) =>
+															mask(item, categories),
+														),
+													},
+												}
+											: part,
+									),
+								},
+					);
+				});
 	},
 } satisfies Plugin.Plugin;

@@ -16,7 +16,7 @@ await build({
 });
 
 await build({
-	entryPoints: ["src/dsh.ts", "src/omp.ts"],
+	entryPoints: ["src/dsh.ts", "src/omp.ts", "src/opencode.ts"],
 	outdir: "dist",
 	bundle: true,
 	format: "esm",

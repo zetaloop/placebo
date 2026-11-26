@@ -3,6 +3,9 @@ import type { Categories, Passage } from "./highlight.ts";
 export const citation = /\[\[hl:[\w-]{8}\]\]/g;
 
 export class References extends Map<string, string> {
+	constructor(private readonly pattern = citation) {
+		super();
+	}
 	remember(categories: Categories, passages: Passage[]) {
 		for (const { kind, text, ref } of passages)
 			if (ref)
@@ -10,7 +13,7 @@ export class References extends Map<string, string> {
 	}
 
 	text(source: string) {
-		return source.replace(citation, (ref) => this.get(ref) ?? ref);
+		return source.replace(this.pattern, (ref) => this.get(ref) ?? ref);
 	}
 
 	arguments(input: Record<string, unknown> | unknown[]): boolean {

@@ -3,4 +3,4 @@ allowBuilds:
   esbuild: true
   protobufjs: true
 overrides:
-  "@opentelemetry/api@": 1.9.1
+  "@oh-my-pi/*>@opentelemetry/api:prod": 1.9.1

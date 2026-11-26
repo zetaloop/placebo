@@ -1,0 +1,40 @@
+{
+	"name": "@zetaloop/placebo",
+	"version": "0.1.0",
+	"description": "An agent spam filter.",
+	"type": "module",
+	"license": "MIT",
+	"author": "zetaloop",
+	"keywords": [
+		"pi-package"
+	],
+	"files": [
+		"dist"
+	],
+	"pi": {
+		"extensions": [
+			"./dist/pi.js"
+		]
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "biome check --error-on-warnings . && tsc --noEmit",
+		"build": "tsc",
+		"prepack": "pnpm build"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "^1.6.0",
+		"@earendil-works/pi-tui": "^1.6.0",
+		"@types/node": "^26.6.7",
+		"typebox": "^1.4.7",
+		"typescript": "^7.0.2"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	}
+}

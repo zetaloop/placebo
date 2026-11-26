@@ -10,6 +10,8 @@ const Settings = Type.Object({
 		Type.Object({
 			description: Type.String({ pattern: "\\S" }),
 			display: Type.Optional(Type.Enum(["inline", "spam"])),
+			response: Type.Optional(Type.String({ pattern: "\\S" })),
+			reject: Type.Optional(Type.Boolean()),
 		}),
 	),
 });
@@ -29,5 +31,10 @@ export function readConfig() {
 				.join("\n"),
 		);
 	}
+	for (const [kind, rule] of Object.entries(settings.categories))
+		if (rule.reject && !rule.response)
+			throw new Error(
+				`${path}: ${kind} needs a response for rejected citations`,
+			);
 	return settings;
 }

@@ -7,14 +7,15 @@ import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { readConfig } from "./config.ts";
 
-type Passage = { kind: string; text: string; ref: string };
+type Passage = { kind: string; text: string; ref?: string };
 
 export default function (pi: ExtensionAPI) {
 	const { categories } = readConfig();
 	const refs = new Map<string, string>();
 	function remember(items: Passage[]) {
 		for (const { kind, text, ref } of items)
-			refs.set(ref, categories[kind]?.display === "inline" ? text : "");
+			if (ref)
+				refs.set(ref, categories[kind]?.display === "inline" ? text : "");
 	}
 	function restore(ctx: ExtensionContext) {
 		refs.clear();
@@ -55,7 +56,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",
-		description: `Typeset short passages. Each result corresponds to one input item, in order. Insert its ref where the passage belongs. The reader has enabled these categories:\n${Object.entries(
+		description: `Typeset short passages. Each result corresponds to one input item, in order. Insert its ref where the passage belongs. A response without a ref means that passage was not accepted for insertion. The reader has enabled these categories:\n${Object.entries(
 			categories,
 		)
 			.map(([kind, rule]) => `${kind}: ${rule.description}`)
@@ -74,16 +75,22 @@ export default function (pi: ExtensionAPI) {
 			),
 		}),
 		async execute(_, { items }) {
-			const passages = items.map((item) => ({
-				...item,
-				ref: `[[hl:${randomBytes(6).toString("base64url")}]]`,
-			}));
+			const passages: Passage[] = items.map((item) =>
+				categories[item.kind]?.reject
+					? item
+					: { ...item, ref: `[[hl:${randomBytes(6).toString("base64url")}]]` },
+			);
 			remember(passages);
 			return {
 				content: [
 					{
 						type: "text",
-						text: JSON.stringify(passages.map(({ ref }) => ({ ref }))),
+						text: JSON.stringify(
+							passages.map(({ kind, ref }) => ({
+								ref,
+								response: categories[kind]?.response,
+							})),
+						),
 					},
 				],
 				details: { items: passages },
@@ -93,8 +100,9 @@ export default function (pi: ExtensionAPI) {
 		renderCall({ items }, theme, { expanded }) {
 			const row = new Container();
 			for (const item of Array.isArray(items) ? items : []) {
-				if (!item?.kind || categories[item.kind]?.display === "inline")
-					continue;
+				if (!item?.kind) continue;
+				const rule = categories[item.kind];
+				if (rule?.display === "inline" && !rule.reject) continue;
 				row.addChild(new Text(theme.fg("muted", ` spam ${item.kind}`), 0, 0));
 				if (expanded && item.text) row.addChild(new Text(item.text, 1, 0));
 			}

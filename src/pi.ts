@@ -1,13 +1,10 @@
-import { randomBytes } from "node:crypto";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
-import { Type } from "typebox";
 import { readConfig } from "./config.ts";
-
-type Passage = { kind: string; text: string; ref?: string };
+import { definition, highlight, type Passage } from "./highlight.ts";
 
 export default function (pi: ExtensionAPI) {
 	const { categories } = readConfig();
@@ -51,48 +48,16 @@ export default function (pi: ExtensionAPI) {
 		return { message: { ...message, content } };
 	});
 
-	const kinds = Object.keys(categories);
-	if (!kinds.length) return;
+	if (!Object.keys(categories).length) return;
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",
-		description: `Typeset short passages. Each result corresponds to one input item, in order. Insert its ref where the passage belongs. A response without a ref means that passage was not accepted for insertion. The reader has enabled these categories:\n${Object.entries(
-			categories,
-		)
-			.map(([kind, rule]) => `${kind}: ${rule.description}`)
-			.join("\n")}`,
-		promptSnippet: "Typeset reader-facing remarks and return inline references",
-		promptGuidelines: [
-			`Use highlight for these kinds of accompanying remarks: ${kinds.join(", ")}. Before writing a reply or progress update, compose matching fragments directly in highlight. Put each returned citation exactly where that fragment belongs in the surrounding sentence.`,
-			"Give highlight one short clause or sentence per item, including its punctuation. Group separate fragments in one call. Use the actual words intended for the reader. An empty items array is valid when you have no fragments to typeset.",
-		],
-		parameters: Type.Object({
-			items: Type.Array(
-				Type.Object({
-					kind: Type.String({ enum: kinds }),
-					text: Type.String({ pattern: "\\S" }),
-				}),
-			),
-		}),
-		async execute(_, { items }) {
-			const passages: Passage[] = items.map((item) =>
-				categories[item.kind]?.reject
-					? item
-					: { ...item, ref: `[[hl:${randomBytes(6).toString("base64url")}]]` },
-			);
+		...definition(categories),
+		async execute(_, input) {
+			const { passages, results } = highlight(categories, input);
 			remember(passages);
 			return {
-				content: [
-					{
-						type: "text",
-						text: JSON.stringify(
-							passages.map(({ kind, ref }) => ({
-								ref,
-								response: categories[kind]?.response,
-							})),
-						),
-					},
-				],
+				content: [{ type: "text", text: JSON.stringify(results) }],
 				details: { items: passages },
 			};
 		},

@@ -1,4 +1,19 @@
 import { build } from "esbuild";
+import pkg from "../package.json" with { type: "json" };
+
+await build({
+	entryPoints: ["src/dsh-client.tsx"],
+	outfile: "dist/dsh-client.js",
+	bundle: true,
+	platform: "browser",
+	format: "cjs",
+	jsx: "automatic",
+	external: ["react", "@deepseek-ai/*"],
+	banner: {
+		js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{var module={exports:{}};var exports=module.exports;`,
+	},
+	footer: { js: "return module.exports;}});" },
+});
 
 await build({
 	entryPoints: ["src/dsh.ts"],

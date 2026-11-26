@@ -59,10 +59,11 @@ export function apply(ctx: Context) {
 					{ type: "text", text: JSON.stringify(results) },
 				],
 				presentationMeta: ({ items }) =>
-					items.filter(
-						({ kind }) =>
-							categories[kind]?.reject ||
-							categories[kind]?.display !== "inline",
+					items.flatMap((item, position) =>
+						categories[item.kind]?.reject ||
+						categories[item.kind]?.display !== "inline"
+							? [{ ...item, position }]
+							: [],
 					),
 			},
 			async execute(input) {

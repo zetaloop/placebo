@@ -25,11 +25,20 @@
 		]
 	},
 	"exports": {
-		".": "./dist/dsh.js"
+		".": "./dist/dsh.js",
+		"./client": "./dist/dsh-client.js"
 	},
 	"dsh": {
 		"bundle": {
 			"patch": "./cordis.patch.yml"
+		},
+		"client": {
+			"platform": "web",
+			"inject": [
+				"@deepseek-ai/dsh-client-ui-renderer",
+				"@deepseek-ai/dsh-client-ui-tool",
+				"@deepseek-ai/dsh-client-ui-primitives"
+			]
 		}
 	},
 	"scripts": {
@@ -43,6 +52,12 @@
 	},
 	"devDependencies": {
 		"@deepseek-ai/cordis": "^4.2.0-alpha.1",
+		"@deepseek-ai/dsh-client-ui-chat": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-conversation": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-renderer": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-tool": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-llm": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-system-prompt": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
@@ -50,13 +65,15 @@
 		"@earendil-works/pi-tui": "^1.6.0",
 		"@modelcontextprotocol/server": "^2.4.0",
 		"@types/node": "^26.6.7",
+		"@types/react": "^19.3.1",
 		"esbuild": "^0.28.2",
+		"react": "^19.3.1",
 		"typebox": "^1.4.7",
 		"typescript": "^7.0.2"
 	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*",
 		"@deepseek-ai/dsh-llm": "*",
+		"@deepseek-ai/dsh-tools": "*",
 		"@earendil-works/pi-coding-agent": "*",
 		"@earendil-works/pi-tui": "*",
 		"typebox": "*"

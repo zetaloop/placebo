@@ -14,6 +14,9 @@ const Settings = Type.Object({
 			reject: Type.Optional(Type.Boolean()),
 		}),
 	),
+	injectHighlightAfterTools: Type.Optional(
+		Type.Array(Type.String({ minLength: 1 })),
+	),
 });
 
 export function readConfig() {

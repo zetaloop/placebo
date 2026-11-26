@@ -6,10 +6,11 @@ import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
 import { definition, highlight, type Passage } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
+import { installIntent } from "./pi-intent.ts";
 import { References } from "./references.ts";
 
 export default function (pi: ExtensionAPI) {
-	const { categories } = readConfig();
+	const { categories, injectHighlightAfterTools } = readConfig();
 	const refs = new References();
 	function restore(ctx: ExtensionContext) {
 		refs.clear();
@@ -52,6 +53,8 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	if (!Object.keys(categories).length) return;
+	if (injectHighlightAfterTools?.length)
+		installIntent(pi, injectHighlightAfterTools);
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",

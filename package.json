@@ -14,6 +14,7 @@
 	},
 	"files": [
 		"dist",
+		"cordis.patch.yml",
 		".claude-plugin/plugin.json",
 		"plugin.json",
 		"mcp.json"
@@ -22,6 +23,14 @@
 		"extensions": [
 			"./dist/pi.js"
 		]
+	},
+	"exports": {
+		".": "./dist/dsh.js"
+	},
+	"dsh": {
+		"bundle": {
+			"patch": "./cordis.patch.yml"
+		}
 	},
 	"scripts": {
 		"format": "biome check --write .",
@@ -33,6 +42,10 @@
 		"access": "public"
 	},
 	"devDependencies": {
+		"@deepseek-ai/cordis": "^4.2.0-alpha.1",
+		"@deepseek-ai/dsh-llm": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-system-prompt": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
 		"@earendil-works/pi-coding-agent": "^1.6.0",
 		"@earendil-works/pi-tui": "^1.6.0",
 		"@modelcontextprotocol/server": "^2.4.0",
@@ -42,11 +55,19 @@
 		"typescript": "^7.0.2"
 	},
 	"peerDependencies": {
+		"@deepseek-ai/dsh-tools": "*",
+		"@deepseek-ai/dsh-llm": "*",
 		"@earendil-works/pi-coding-agent": "*",
 		"@earendil-works/pi-tui": "*",
 		"typebox": "*"
 	},
 	"peerDependenciesMeta": {
+		"@deepseek-ai/dsh-tools": {
+			"optional": true
+		},
+		"@deepseek-ai/dsh-llm": {
+			"optional": true
+		},
 		"@earendil-works/pi-coding-agent": {
 			"optional": true
 		},

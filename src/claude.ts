@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { readConfig } from "./config.ts";
+import { intent } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { References } from "./references.ts";
 
@@ -70,8 +71,7 @@ function handle(event: Hook) {
 			)
 				return {
 					hookEventName,
-					additionalContext:
-						'Before the next reader-facing text, call highlight with the intended fragments, or with {"items":[]} when there are none.',
+					additionalContext: intent,
 				};
 		}
 		return;

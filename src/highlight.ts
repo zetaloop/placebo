@@ -38,12 +38,19 @@ export function highlight(
 	{ items }: Input,
 	reference: (item: Input["items"][number]) => string = newReference,
 ) {
-	const passages: Passage[] = items.map((item) =>
-		categories[item.kind]?.reject ? item : { ...item, ref: reference(item) },
-	);
-	const results = passages.map(({ kind, ref }) => ({
-		ref,
-		response: categories[kind]?.response,
-	}));
+	const passages: Passage[] = items.map((item) => {
+		if (!item.text.trim())
+			throw new Error("Each highlight needs a text fragment");
+		return categories[item.kind]?.reject
+			? item
+			: { ...item, ref: reference(item) };
+	});
+	const results = passages.map(({ kind, ref }) => {
+		const response = categories[kind]?.response;
+		return { ...(ref !== undefined && { ref }), ...(response && { response }) };
+	});
 	return { passages, results };
 }
+
+export const intent =
+	'Before the next reader-facing text, call highlight with the intended fragments, or with {"items":[]} when there are none.';

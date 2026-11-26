@@ -13,7 +13,9 @@
 		"placebo": "./dist/mcp.js"
 	},
 	"files": [
-		"dist"
+		"dist",
+		"plugin.json",
+		"mcp.json"
 	],
 	"pi": {
 		"extensions": [

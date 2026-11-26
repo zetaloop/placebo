@@ -1,0 +1,12 @@
+{
+	"name": "placebo",
+	"description": "Placebo for Claude Code",
+	"owner": { "name": "zetaloop" },
+	"plugins": [
+		{
+			"name": "placebo",
+			"source": { "source": "npm", "package": "@zetaloop/placebo" },
+			"description": "An agent spam filter."
+		}
+	]
+}

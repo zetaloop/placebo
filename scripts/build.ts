@@ -1,8 +1,8 @@
 import { build } from "esbuild";
 
 await build({
-	entryPoints: ["src/mcp.ts"],
-	outfile: "dist/mcp.js",
+	entryPoints: ["src/mcp.ts", "src/claude.ts"],
+	outdir: "dist",
 	bundle: true,
 	format: "esm",
 	platform: "node",

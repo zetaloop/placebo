@@ -3,11 +3,19 @@ import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import pkg from "../package.json" with { type: "json" };
 import { readConfig } from "./config.ts";
-import { definition, highlight, type Input } from "./highlight.ts";
+import {
+	definition,
+	highlight,
+	type Input,
+	newReference,
+} from "./highlight.ts";
 
 const [client, ...extra] = process.argv.slice(2);
-if (extra.length || (client !== undefined && client !== "chatgpt"))
-	throw new Error("Usage: placebo [chatgpt]");
+if (
+	extra.length ||
+	(client !== undefined && client !== "chatgpt" && client !== "claude")
+)
+	throw new Error("Usage: placebo [chatgpt | claude]");
 
 const { categories } = readConfig();
 const tool = Object.keys(categories).length
@@ -25,6 +33,7 @@ serveStdio(() => {
 			{
 				description: tool.description,
 				inputSchema: fromJsonSchema<Input>(tool.parameters),
+				...(client === "claude" && { _meta: { "anthropic/alwaysLoad": true } }),
 				annotations: {
 					readOnlyHint: true,
 					destructiveHint: false,
@@ -33,7 +42,11 @@ serveStdio(() => {
 			},
 			(input) => {
 				const { results } = highlight(categories, input, ({ kind, text }) =>
-					categories[kind]?.display === "inline" ? text : marker,
+					categories[kind]?.display === "inline"
+						? text
+						: client === "claude"
+							? newReference()
+							: marker,
 				);
 				return { content: [{ type: "text", text: JSON.stringify(results) }] };
 			},

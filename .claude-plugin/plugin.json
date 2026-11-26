@@ -1,0 +1,47 @@
+{
+	"name": "placebo",
+	"author": { "name": "zetaloop" },
+	"version": "0.1.0",
+	"description": "An agent spam filter.",
+	"mcpServers": {
+		"placebo": {
+			"command": "node",
+			"args": ["${CLAUDE_PLUGIN_ROOT}/dist/mcp.js", "claude"]
+		}
+	},
+	"hooks": {
+		"MessageDisplay": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node",
+						"args": ["${CLAUDE_PLUGIN_ROOT}/dist/claude.js"]
+					}
+				]
+			}
+		],
+		"PreToolUse": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node",
+						"args": ["${CLAUDE_PLUGIN_ROOT}/dist/claude.js"]
+					}
+				]
+			}
+		],
+		"PostToolBatch": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node",
+						"args": ["${CLAUDE_PLUGIN_ROOT}/dist/claude.js"]
+					}
+				]
+			}
+		]
+	}
+}

@@ -30,11 +30,13 @@ export function definition(categories: Categories) {
 
 export type Input = Static<ReturnType<typeof definition>["parameters"]>;
 
+export const newReference = () =>
+	`[[hl:${randomBytes(6).toString("base64url")}]]`;
+
 export function highlight(
 	categories: Categories,
 	{ items }: Input,
-	reference: (item: Input["items"][number]) => string = () =>
-		`[[hl:${randomBytes(6).toString("base64url")}]]`,
+	reference: (item: Input["items"][number]) => string = newReference,
 ) {
 	const passages: Passage[] = items.map((item) =>
 		categories[item.kind]?.reject ? item : { ...item, ref: reference(item) },

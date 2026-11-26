@@ -16,13 +16,13 @@ await build({
 });
 
 await build({
-	entryPoints: ["src/dsh.ts"],
+	entryPoints: ["src/dsh.ts", "src/omp.ts"],
 	outdir: "dist",
 	bundle: true,
 	format: "esm",
 	platform: "node",
 	target: "node26",
-	external: ["@deepseek-ai/*"],
+	external: ["@deepseek-ai/*", "@oh-my-pi/*"],
 });
 
 await build({

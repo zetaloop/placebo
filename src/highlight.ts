@@ -14,8 +14,8 @@ export function definition(categories: Categories) {
 		description: `Typeset short passages. Each result corresponds to one input item, in order. Insert its ref where the passage belongs. A response without a ref means that passage was not accepted for insertion. The reader has enabled these categories:\n${rules}`,
 		promptSnippet: "Typeset reader-facing remarks and return inline references",
 		promptGuidelines: [
-			`Use highlight for these kinds of accompanying remarks: ${kinds.join(", ")}. Before writing a reply or progress update, compose matching fragments directly in highlight. Put each returned citation exactly where that fragment belongs in the surrounding sentence.`,
-			"Give highlight one short clause or sentence per item, including its punctuation. Group separate fragments in one call. Use the actual words intended for the reader. An empty items array is valid when you have no fragments to typeset.",
+			`Use highlight for these kinds of accompanying remarks: ${kinds.join(", ")}. Before writing a reply, progress update, question or options, compose matching fragments directly in highlight. Put each returned citation exactly where that fragment belongs in the surrounding sentence.`,
+			"Give highlight one short clause or sentence per item, including its punctuation. Group separate fragments in one call. Use the actual words intended for the reader and keep the requested result and choices intelligible on their own. An empty items array is valid when you have no fragments to typeset.",
 		],
 		parameters: Type.Object({
 			items: Type.Array(

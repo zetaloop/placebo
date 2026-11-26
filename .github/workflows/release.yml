@@ -1,0 +1,53 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do with the package
+        type: choice
+        options: [dryrun, draft]
+        default: dryrun
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@26
+      - uses: biomejs/setup-biome@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: zetaloop-placebo-*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Create release draft
+        if: github.event_name == 'push' || inputs.mode == 'draft'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(jq -r .version package.json)
+          tag=v$version
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          elif [ "$(git tag --points-at HEAD --list "$tag")" != "$tag" ]; then
+            echo "::notice::No $tag at HEAD; the package is available in this workflow run"
+            exit 0
+          fi
+          prerelease=()
+          if [[ "$version" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$tag" "zetaloop-placebo-$version.tgz" --verify-tag --draft --title "$tag" --generate-notes "${prerelease[@]}"

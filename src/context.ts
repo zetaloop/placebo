@@ -2,14 +2,17 @@ import type { Categories, Passage } from "./highlight.ts";
 
 type Message = NonNullable<Categories[string]["message"]>;
 
-export function mask<T>(item: T, categories: Categories) {
-	return item &&
-		typeof item === "object" &&
-		"kind" in item &&
-		typeof item.kind === "string" &&
-		categories[item.kind]?.mask
-		? { ...item, text: "" }
-		: item;
+export function visibleItems<T>(items: T[], categories: Categories) {
+	return items.filter(
+		(item) =>
+			!(
+				item &&
+				typeof item === "object" &&
+				"kind" in item &&
+				typeof item.kind === "string" &&
+				categories[item.kind]?.mask
+			),
+	);
 }
 
 export class Messages extends Map<string, Message[]> {

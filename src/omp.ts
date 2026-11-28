@@ -5,7 +5,7 @@ import type {
 import { jsx } from "@oh-my-pi/pi-tui";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { Messages, mask } from "./context.ts";
+import { Messages, visibleItems } from "./context.ts";
 import { definition, highlight, type Passage } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { References } from "./references.ts";
@@ -76,9 +76,7 @@ export default function (omp: ExtensionAPI) {
 											...part,
 											arguments: {
 												...part.arguments,
-												items: part.arguments.items.map((i) =>
-													mask(i, categories),
-												),
+												items: visibleItems(part.arguments.items, categories),
 											},
 										}
 									: part,
@@ -96,7 +94,7 @@ export default function (omp: ExtensionAPI) {
 							...msg,
 							details: {
 								...msg.details,
-								items: msg.details.items.map((i) => mask(i, categories)),
+								items: visibleItems(msg.details.items, categories),
 							},
 						};
 					return msg;

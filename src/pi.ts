@@ -4,7 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
-import { Messages, mask } from "./context.ts";
+import { Messages, visibleItems } from "./context.ts";
 import { definition, highlight, type Passage } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { installIntent } from "./pi-intent.ts";
@@ -76,9 +76,7 @@ export default function (pi: ExtensionAPI) {
 										...part,
 										arguments: {
 											...part.arguments,
-											items: part.arguments.items.map((item) =>
-												mask(item, categories),
-											),
+											items: visibleItems(part.arguments.items, categories),
 										},
 									}
 								: part,
@@ -96,9 +94,7 @@ export default function (pi: ExtensionAPI) {
 						...message,
 						details: {
 							...message.details,
-							items: message.details.items.map((item) =>
-								mask(item, categories),
-							),
+							items: visibleItems(message.details.items, categories),
 						},
 					};
 				return message;

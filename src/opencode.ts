@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Plugin } from "@opencode/plugin";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { mask } from "./context.ts";
+import { visibleItems } from "./context.ts";
 import { definition, highlight } from "./highlight.ts";
 import { References } from "./references.ts";
 
@@ -169,9 +169,7 @@ export default {
 													...part,
 													input: {
 														...part.input,
-														items: part.input.items.map((item) =>
-															mask(item, categories),
-														),
+														items: visibleItems(part.input.items, categories),
 													},
 												}
 											: part,

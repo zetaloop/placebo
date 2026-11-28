@@ -72,6 +72,7 @@
 		"@modelcontextprotocol/server": "^2.4.0",
 		"@oh-my-pi/pi-coding-agent": "^19.2.1",
 		"@oh-my-pi/pi-tui": "19.2.1",
+		"@opencode/client": "^2.4.2",
 		"@opencode/plugin": "^2.4.2",
 		"@types/node": "^26.6.7",
 		"@types/react": "^19.3.1",

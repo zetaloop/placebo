@@ -237,6 +237,9 @@ importers:
       '@oh-my-pi/pi-tui':
         specifier: 19.2.1
         version: 19.2.1
+      '@opencode/client':
+        specifier: ^2.4.2
+        version: 2.4.2(effect@4.1.0)
       '@opencode/plugin':
         specifier: ^2.4.2
         version: 2.4.2(@opentelemetry/semantic-conventions@1.45.0)(redis@6.4.0(@opentelemetry/api@1.9.0))

@@ -4,6 +4,7 @@ import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
 import { visibleItems } from "./context.ts";
 import { definition, highlight, passageLabel } from "./highlight.ts";
+import { installActions } from "./opencode-action.ts";
 import { References } from "./references.ts";
 
 // OpenTUI can print a link's URL beside its label. Both stay empty; the title carries the ID.
@@ -57,13 +58,18 @@ export default {
 		if (!Object.keys(categories).length) return;
 		const tool = definition(categories);
 		const sessions = new Map<string, References>();
+		const actions = Object.values(categories).some(
+			(rule) => rule.model || rule.rewind,
+		)
+			? await installActions(ctx, categories)
+			: undefined;
 		await ctx.tool.transform((editor) =>
 			editor.add({
 				name: "highlight",
 				description: tool.description,
 				input: { ...tool.parameters },
 				options: { codemode: false },
-				async execute(input) {
+				async execute(input, call) {
 					if (!Value.Check(tool.parameters, input))
 						throw new Error("Invalid highlight passages");
 					const { results } = highlight(categories, input, ({ kind, text }) =>
@@ -72,6 +78,7 @@ export default {
 							: `[](<> "hl-${randomBytes(6).toString("base64url")}")`,
 					);
 					const text = JSON.stringify(results);
+					await actions?.apply(call, input.items);
 					const labels = input.items
 						.filter(({ kind }) => categories[kind]?.mask)
 						.map(({ kind }) => passageLabel(kind, categories));
@@ -215,5 +222,6 @@ export default {
 								},
 					);
 				});
+		return actions?.close;
 	},
 } satisfies Plugin.Plugin;

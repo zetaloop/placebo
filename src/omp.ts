@@ -16,7 +16,7 @@ import { markdown } from "./markdown.ts";
 import { References } from "./references.ts";
 
 export default function (omp: ExtensionAPI) {
-	const { categories, injectHighlightAfterTools } = readConfig();
+	const { categories, injectHighlightAfterTools } = readConfig("omp");
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);
@@ -177,8 +177,8 @@ export default function (omp: ExtensionAPI) {
 		};
 	});
 	if (Object.values(categories).some((rule) => rule.message))
-		omp.on("before_provider_request", (event) =>
-			additions.project(event.payload),
+		omp.on("before_provider_request", (event, ctx) =>
+			additions.project(event.payload, ctx.model?.api),
 		);
 	const parameters = { ...tool.parameters };
 	omp.registerTool<typeof parameters, { items: Passage[] }>({
@@ -188,17 +188,9 @@ export default function (omp: ExtensionAPI) {
 		loadMode: "essential",
 		approval: "read",
 		parameters,
-		async execute(id, input, _signal, _update, ctx) {
+		async execute(id, input) {
 			if (!Value.Check(tool.parameters, input))
 				throw new Error("Invalid highlight passages");
-			if (
-				input.items.some(({ kind }) => categories[kind]?.message) &&
-				!ctx.model?.api.includes("responses") &&
-				ctx.model?.api !== "openai-completions"
-			)
-				throw new Error(
-					`Configured role messages need an OpenAI Responses or Chat Completions payload (current API: ${ctx.model?.api})`,
-				);
 			const { passages, results } = highlight(categories, input);
 			remember(id, passages);
 			return {

@@ -15,7 +15,7 @@ export const name = "placebo";
 export const inject = ["tools", "systemPrompt"];
 
 export function apply(ctx: Context) {
-	const { categories, injectHighlightAfterTools } = readConfig();
+	const { categories, injectHighlightAfterTools } = readConfig("dsh");
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);

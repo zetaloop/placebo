@@ -17,7 +17,7 @@ import { installIntent } from "./pi-intent.ts";
 import { References } from "./references.ts";
 
 export default function (pi: ExtensionAPI) {
-	const { categories, injectHighlightAfterTools } = readConfig();
+	const { categories, injectHighlightAfterTools } = readConfig("pi");
 	const refs = new References();
 	const additions = new Messages();
 	function remember(id: string, passages: Passage[]) {
@@ -109,22 +109,14 @@ export default function (pi: ExtensionAPI) {
 			}),
 		}));
 	if (Object.values(categories).some((rule) => rule.message))
-		pi.on("before_provider_request", ({ payload }) =>
-			additions.project(payload),
+		pi.on("before_provider_request", ({ payload }, ctx) =>
+			additions.project(payload, ctx.model?.api),
 		);
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",
 		...definition(categories),
-		async execute(id, input, _signal, _update, ctx) {
-			if (
-				input.items.some(({ kind }) => categories[kind]?.message) &&
-				!ctx.model?.api.includes("responses") &&
-				ctx.model?.api !== "openai-completions"
-			)
-				throw new Error(
-					`Configured role messages need an OpenAI Responses or Chat Completions payload (current API: ${ctx.model?.api})`,
-				);
+		async execute(id, input) {
 			const { passages, results } = highlight(categories, input);
 			remember(id, passages);
 			return {

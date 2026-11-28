@@ -47,7 +47,7 @@ function handle(event: Hook) {
 		if (calls.length) {
 			remember(path, calls.flatMap(folded));
 		} else {
-			const { categories, injectHighlightAfterTools } = readConfig();
+			const { categories, injectHighlightAfterTools } = readConfig("claude");
 			if (
 				Object.keys(categories).length &&
 				event.tool_calls.some((call) =>

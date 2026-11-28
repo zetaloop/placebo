@@ -22,7 +22,7 @@ function hasItems(input: unknown): input is { items: unknown[] } {
 export default {
 	id: "placebo",
 	async setup(ctx) {
-		const { categories, injectHighlightAfterTools } = readConfig();
+		const { categories, injectHighlightAfterTools } = readConfig("opencode");
 		const requests = ["context", "compaction", "title", "generate"] as const;
 		// OpenCode displays the stored content blocks. Only the first is the highlight receipt.
 		for (const request of requests)

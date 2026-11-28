@@ -14,11 +14,14 @@ import {
 const [client, ...extra] = process.argv.slice(2);
 if (
 	extra.length ||
-	(client !== undefined && !["chatgpt", "claude", "codex"].includes(client))
+	(client !== undefined &&
+		client !== "chatgpt" &&
+		client !== "claude" &&
+		client !== "codex")
 )
 	throw new Error("Usage: placebo [chatgpt | claude | codex]");
 
-const { categories } = readConfig();
+const { categories } = readConfig(client);
 const tool = Object.keys(categories).length
 	? definition(categories)
 	: undefined;

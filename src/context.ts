@@ -24,7 +24,8 @@ export class Messages extends Map<string, Message[]> {
 	}
 
 	// Insert after the entire batch of tool results; OpenAI requires their call/result pairing.
-	project(payload: unknown) {
+	project(payload: unknown, api: string | undefined) {
+		if (api !== "openai-completions" && !api?.includes("responses")) return;
 		if (!this.size || !payload || typeof payload !== "object") return;
 		const body = payload as Record<string, unknown>;
 		const field = Array.isArray(body.input) ? "input" : "messages";

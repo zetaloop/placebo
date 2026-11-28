@@ -25,7 +25,7 @@ function handle({
 }: Hook) {
 	const ours = tool_name === "mcp__placebo__highlight";
 	if (hookEventName === "PostToolUse" && !ours) {
-		const { categories, injectHighlightAfterTools } = readConfig();
+		const { categories, injectHighlightAfterTools } = readConfig("codex");
 		if (
 			Object.keys(categories).length &&
 			injectHighlightAfterTools?.includes(tool_name)

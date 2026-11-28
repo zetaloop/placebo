@@ -3,7 +3,7 @@ import type { Plugin } from "@opencode/plugin";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
 import { visibleItems } from "./context.ts";
-import { definition, highlight } from "./highlight.ts";
+import { definition, highlight, passageLabel } from "./highlight.ts";
 import { References } from "./references.ts";
 
 // OpenTUI can print a link's URL beside its label. Both stay empty; the title carries the ID.
@@ -22,6 +22,38 @@ export default {
 	id: "placebo",
 	async setup(ctx) {
 		const { categories, injectHighlightAfterTools } = readConfig();
+		const requests = ["context", "compaction", "title", "generate"] as const;
+		// OpenCode displays the stored content blocks. Only the first is the highlight receipt.
+		for (const request of requests)
+			await ctx.session.hook(request, (event) => {
+				event.messages = event.messages.map((msg) =>
+					msg.role !== "tool"
+						? msg
+						: {
+								...msg,
+								content: msg.content.map((part) => {
+									if (
+										part.name !== "highlight" ||
+										part.result.type !== "content"
+									)
+										return part;
+									const [receipt, label, ...rest] = part.result.value;
+									if (
+										receipt?.type !== "text" ||
+										label?.type !== "text" ||
+										!label.text.startsWith(" ")
+									)
+										return part;
+									return {
+										...part,
+										result: rest.length
+											? { type: "content", value: [receipt, ...rest] }
+											: { type: "text", value: receipt.text },
+									};
+								}),
+							},
+				);
+			});
 		if (!Object.keys(categories).length) return;
 		const tool = definition(categories);
 		const sessions = new Map<string, References>();
@@ -39,7 +71,18 @@ export default {
 							? text
 							: `[](<> "hl-${randomBytes(6).toString("base64url")}")`,
 					);
-					return { content: JSON.stringify(results) };
+					const text = JSON.stringify(results);
+					const labels = input.items
+						.filter(({ kind }) => categories[kind]?.mask)
+						.map(({ kind }) => passageLabel(kind, categories));
+					return {
+						content: labels.length
+							? [
+									{ type: "text", text },
+									{ type: "text", text: labels.join("\n") },
+								]
+							: text,
+					};
 				},
 			}),
 		);
@@ -149,12 +192,7 @@ export default {
 			}
 		});
 		if (Object.values(categories).some((rule) => rule.mask))
-			for (const request of [
-				"context",
-				"compaction",
-				"title",
-				"generate",
-			] as const)
+			for (const request of requests)
 				await ctx.session.hook(request, (event) => {
 					event.messages = event.messages.map((msg) =>
 						msg.role !== "assistant"

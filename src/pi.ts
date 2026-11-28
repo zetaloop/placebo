@@ -12,6 +12,7 @@ import {
 	passageLabel,
 } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
+import { installActions } from "./pi-action.ts";
 import { installIntent } from "./pi-intent.ts";
 import { References } from "./references.ts";
 
@@ -65,6 +66,8 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	if (!Object.keys(categories).length) return;
+	if (Object.values(categories).some((rule) => rule.model || rule.rewind))
+		installActions(pi, categories, restore);
 	if (injectHighlightAfterTools?.length)
 		installIntent(pi, injectHighlightAfterTools);
 	if (Object.values(categories).some((rule) => rule.mask))

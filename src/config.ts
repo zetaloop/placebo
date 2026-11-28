@@ -13,6 +13,8 @@ const Settings = Type.Object({
 			response: Type.Optional(Type.String({ pattern: "\\S" })),
 			reject: Type.Optional(Type.Boolean()),
 			mask: Type.Optional(Type.Boolean()),
+			model: Type.Optional(Type.String({ pattern: "^[^/\\s]+/\\S+$" })),
+			rewind: Type.Optional(Type.Boolean()),
 			message: Type.Optional(
 				Type.Object({
 					role: Type.Enum(["system", "developer", "user", "assistant"]),

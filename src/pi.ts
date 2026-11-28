@@ -5,7 +5,12 @@ import type {
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
 import { Messages, visibleItems } from "./context.ts";
-import { definition, highlight, type Passage } from "./highlight.ts";
+import {
+	definition,
+	highlight,
+	type Passage,
+	passageLabel,
+} from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { installIntent } from "./pi-intent.ts";
 import { References } from "./references.ts";
@@ -125,13 +130,17 @@ export default function (pi: ExtensionAPI) {
 			};
 		},
 		renderShell: "self",
-		renderCall({ items }, theme, { expanded }) {
+		renderCall({ items }, theme, { expanded, isPartial, isError }) {
 			const row = new Container();
 			for (const item of Array.isArray(items) ? items : []) {
 				if (!item?.kind) continue;
-				const rule = categories[item.kind];
-				if (rule?.display === "inline" && !rule.reject) continue;
-				row.addChild(new Text(theme.fg("muted", ` spam ${item.kind}`), 0, 0));
+				const label = passageLabel(
+					item.kind,
+					categories,
+					!isPartial && !isError,
+				);
+				if (!label) continue;
+				row.addChild(new Text(theme.fg("muted", label), 0, 0));
 				if (expanded && item.text) row.addChild(new Text(item.text, 1, 0));
 			}
 			return row;

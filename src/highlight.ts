@@ -5,6 +5,18 @@ import type { readConfig } from "./config.ts";
 export type Categories = ReturnType<typeof readConfig>["categories"];
 export type Passage = { kind: string; text: string; ref?: string };
 
+export function passageLabel(
+	kind: string,
+	categories: Categories,
+	complete = true,
+) {
+	const rule = categories[kind];
+	const inline = rule?.display === "inline" && !rule.reject;
+	const masked = complete && rule?.mask;
+	if (inline && !masked) return;
+	return ` ${inline ? "" : "spam "}${kind}${masked ? " (masked)" : ""}`;
+}
+
 export function definition(categories: Categories) {
 	const kinds = Object.keys(categories);
 	const rules = Object.entries(categories)

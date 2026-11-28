@@ -6,7 +6,12 @@ import { jsx } from "@oh-my-pi/pi-tui";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
 import { Messages, visibleItems } from "./context.ts";
-import { definition, highlight, type Passage } from "./highlight.ts";
+import {
+	definition,
+	highlight,
+	type Passage,
+	passageLabel,
+} from "./highlight.ts";
 import { markdown } from "./markdown.ts";
 import { References } from "./references.ts";
 
@@ -201,22 +206,20 @@ export default function (omp: ExtensionAPI) {
 				details: { items: passages },
 			};
 		},
-		renderCall(input, { expanded }) {
+		renderCall(input, { expanded, isPartial }) {
 			if (!Value.Check(tool.parameters, input)) return;
 			const { items } = input;
 			return jsx("col", {
-				children: (items ?? []).flatMap((item) =>
-					item?.kind &&
-					(categories[item.kind]?.reject ||
-						categories[item.kind]?.display !== "inline")
-						? [
-								jsx("text", { spans: [{ t: ` spam ${item.kind}`, s: "dim" }] }),
-								...(expanded && item.text
-									? [jsx("text", { spans: [{ t: ` ${item.text}` }] })]
-									: []),
-							]
-						: [],
-				),
+				children: items.flatMap((item) => {
+					const label = passageLabel(item.kind, categories, !isPartial);
+					if (!label) return [];
+					return [
+						jsx("text", { spans: [{ t: label, s: "dim" }] }),
+						...(expanded
+							? [jsx("text", { spans: [{ t: ` ${item.text}` }] })]
+							: []),
+					];
+				}),
 			});
 		},
 		renderResult(result) {

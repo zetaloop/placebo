@@ -3,6 +3,7 @@ import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import type {} from "@deepseek-ai/dsh-system-prompt";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { readConfig } from "./config.ts";
+import { messagesFor } from "./context.ts";
 import { definition, highlight, intent } from "./highlight.ts";
 
 declare module "@deepseek-ai/dsh-llm" {
@@ -74,23 +75,29 @@ export function apply(ctx: Context) {
 			presentCall: () => ({ card: "generic", title: "Highlight" }),
 		}),
 	);
-	if (injectHighlightAfterTools?.length)
+	if (
+		injectHighlightAfterTools?.length ||
+		Object.values(categories).some((rule) => rule.message)
+	)
 		ctx.on("tools/post-execute", async (call, result, next) => {
 			const decision = await next();
-			if (
-				result.isError ||
-				decision.kind !== "accept" ||
-				!injectHighlightAfterTools.includes(call.name)
-			)
-				return decision;
+			if (result.isError || decision.kind !== "accept") return decision;
+			const notes =
+				call.name === "highlight"
+					? messagesFor(categories, call.arguments).map((n) => n.content)
+					: [];
+			if (injectHighlightAfterTools?.includes(call.name)) notes.push(intent);
+			if (!notes.length) return decision;
 			return {
 				...decision,
 				additionalContexts: [
 					...(decision.additionalContexts ?? []),
-					createUserMessage({
-						source: { kind: "placebo" },
-						content: [{ type: "text", text: intent }],
-					}),
+					...notes.map((text) =>
+						createUserMessage({
+							source: { kind: "placebo" },
+							content: [{ type: "text", text }],
+						}),
+					),
 				],
 			};
 		});

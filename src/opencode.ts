@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { Plugin } from "@opencode/plugin";
+import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { visibleItems } from "./context.ts";
+import { afterTools, messagesFor, visibleItems } from "./context.ts";
 import { definition, highlight, passageLabel } from "./highlight.ts";
 import { installActions } from "./opencode-action.ts";
 import { References } from "./references.ts";
@@ -198,6 +199,30 @@ export default {
 				);
 			}
 		});
+		if (Object.values(categories).some((rule) => rule.message))
+			for (const request of requests)
+				await ctx.session.hook(request, (event) => {
+					const calls = new Map<string, ReturnType<typeof messagesFor>>();
+					event.messages = afterTools(event.messages, (msg) => {
+						if (msg.role === "assistant")
+							for (const part of msg.content)
+								if (part.type === "tool-call" && part.name === "highlight")
+									calls.set(part.id, messagesFor(categories, part.input));
+						if (msg.role !== "tool") return;
+						const extra: SessionRequestMessage[] = [];
+						for (const part of msg.content) {
+							if (part.name !== "highlight" || part.result.type === "error")
+								continue;
+							for (const { role, content } of calls.get(part.id) ?? [])
+								if (role !== "developer")
+									extra.push({
+										role,
+										content: [{ type: "text", text: content }],
+									});
+						}
+						return extra;
+					});
+				});
 		if (Object.values(categories).some((rule) => rule.mask))
 			for (const request of requests)
 				await ctx.session.hook(request, (event) => {

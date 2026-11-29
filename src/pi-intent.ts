@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { emptyUsage } from "./pi-messages.ts";
 
 export function installIntent(pi: ExtensionAPI, afterTools: string[]) {
 	pi.on("context_with_system", ({ messages }, ctx) => {
@@ -46,20 +47,7 @@ export function installIntent(pi: ExtensionAPI, afterTools: string[]) {
 					model: ctx.model.id,
 					timestamp,
 					stopReason: "toolUse",
-					usage: {
-						input: 0,
-						output: 0,
-						cacheRead: 0,
-						cacheWrite: 0,
-						totalTokens: 0,
-						cost: {
-							input: 0,
-							output: 0,
-							cacheRead: 0,
-							cacheWrite: 0,
-							total: 0,
-						},
-					},
+					usage: emptyUsage(),
 					content: [{ type: "toolCall", id, name: "highlight", arguments: {} }],
 				},
 				{

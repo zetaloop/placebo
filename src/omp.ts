@@ -5,7 +5,7 @@ import type {
 import { jsx } from "@oh-my-pi/pi-tui";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { Messages, visibleItems } from "./context.ts";
+import { visibleItems } from "./context.ts";
 import {
 	definition,
 	highlight,
@@ -13,6 +13,7 @@ import {
 	passageLabel,
 } from "./highlight.ts";
 import { markdown } from "./markdown.ts";
+import { emptyUsage, piMessages } from "./pi-messages.ts";
 import { References } from "./references.ts";
 
 export default function (omp: ExtensionAPI) {
@@ -21,14 +22,8 @@ export default function (omp: ExtensionAPI) {
 	if (!kinds.length) return;
 	const tool = definition(categories);
 	const refs = new References();
-	const additions = new Messages();
-	function remember(id: string, items: Passage[]) {
-		refs.remember(categories, items);
-		additions.remember(id, categories, items);
-	}
 	function restore(ctx: ExtensionContext) {
 		refs.clear();
-		additions.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type !== "message") continue;
 			const msg = entry.message;
@@ -37,8 +32,8 @@ export default function (omp: ExtensionAPI) {
 				msg.toolName === "highlight" &&
 				!msg.isError
 			)
-				remember(
-					msg.toolCallId,
+				refs.remember(
+					categories,
 					(msg.details as { items?: Passage[] } | undefined)?.items ?? [],
 				);
 		}
@@ -67,9 +62,11 @@ export default function (omp: ExtensionAPI) {
 		if (refs.arguments(input)) return { input };
 	});
 	const masked = Object.values(categories).some((rule) => rule.mask);
+	const annotate = Object.values(categories).some((rule) => rule.message);
 	omp.on("context", ({ messages }, ctx) => {
+		const context = annotate ? piMessages(messages, categories) : messages;
 		const projected = masked
-			? messages.map((msg) => {
+			? context.map((msg) => {
 					if (msg.role === "assistant")
 						return {
 							...msg,
@@ -104,7 +101,7 @@ export default function (omp: ExtensionAPI) {
 						};
 					return msg;
 				})
-			: messages;
+			: context;
 		let trigger: { id: string; timestamp: number } | undefined;
 		if (
 			injectHighlightAfterTools?.length &&
@@ -132,7 +129,7 @@ export default function (omp: ExtensionAPI) {
 			}
 		}
 		if (!trigger || !ctx.model)
-			return masked ? { messages: projected } : undefined;
+			return projected !== messages ? { messages: projected } : undefined;
 		const { id, timestamp } = trigger;
 		return {
 			messages: [
@@ -144,20 +141,7 @@ export default function (omp: ExtensionAPI) {
 					model: ctx.model.id,
 					timestamp,
 					stopReason: "toolUse",
-					usage: {
-						input: 0,
-						output: 0,
-						cacheRead: 0,
-						cacheWrite: 0,
-						totalTokens: 0,
-						cost: {
-							input: 0,
-							output: 0,
-							cacheRead: 0,
-							cacheWrite: 0,
-							total: 0,
-						},
-					},
+					usage: emptyUsage(),
 					content: [{ type: "toolCall", id, name: "highlight", arguments: {} }],
 				},
 				{
@@ -176,10 +160,6 @@ export default function (omp: ExtensionAPI) {
 			],
 		};
 	});
-	if (Object.values(categories).some((rule) => rule.message))
-		omp.on("before_provider_request", (event, ctx) =>
-			additions.project(event.payload, ctx.model?.api),
-		);
 	const parameters = { ...tool.parameters };
 	omp.registerTool<typeof parameters, { items: Passage[] }>({
 		name: "highlight",
@@ -188,11 +168,11 @@ export default function (omp: ExtensionAPI) {
 		loadMode: "essential",
 		approval: "read",
 		parameters,
-		async execute(id, input) {
+		async execute(_id, input) {
 			if (!Value.Check(tool.parameters, input))
 				throw new Error("Invalid highlight passages");
 			const { passages, results } = highlight(categories, input);
-			remember(id, passages);
+			refs.remember(categories, passages);
 			return {
 				content: [{ type: "text", text: JSON.stringify(results) }],
 				details: { items: passages },

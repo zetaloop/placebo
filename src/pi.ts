@@ -4,7 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
-import { Messages, visibleItems } from "./context.ts";
+import { visibleItems } from "./context.ts";
 import {
 	definition,
 	highlight,
@@ -14,19 +14,14 @@ import {
 import { markdown } from "./markdown.ts";
 import { installActions } from "./pi-action.ts";
 import { installIntent } from "./pi-intent.ts";
+import { piMessages } from "./pi-messages.ts";
 import { References } from "./references.ts";
 
 export default function (pi: ExtensionAPI) {
 	const { categories, injectHighlightAfterTools } = readConfig("pi");
 	const refs = new References();
-	const additions = new Messages();
-	function remember(id: string, passages: Passage[]) {
-		refs.remember(categories, passages);
-		additions.remember(id, categories, passages);
-	}
 	function restore(ctx: ExtensionContext) {
 		refs.clear();
-		additions.clear();
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type !== "message") continue;
 			const msg = entry.message;
@@ -35,8 +30,8 @@ export default function (pi: ExtensionAPI) {
 				msg.toolName === "highlight" &&
 				!msg.isError
 			)
-				remember(
-					msg.toolCallId,
+				refs.remember(
+					categories,
 					(msg.details as { items: Passage[] } | undefined)?.items ?? [],
 				);
 		}
@@ -70,6 +65,10 @@ export default function (pi: ExtensionAPI) {
 		installActions(pi, categories, restore);
 	if (injectHighlightAfterTools?.length)
 		installIntent(pi, injectHighlightAfterTools);
+	if (Object.values(categories).some((rule) => rule.message))
+		pi.on("context_with_system", ({ messages }) => ({
+			messages: piMessages(messages, categories),
+		}));
 	if (Object.values(categories).some((rule) => rule.mask))
 		pi.on("context_with_system", ({ messages }) => ({
 			messages: messages.map((message) => {
@@ -108,17 +107,13 @@ export default function (pi: ExtensionAPI) {
 				return message;
 			}),
 		}));
-	if (Object.values(categories).some((rule) => rule.message))
-		pi.on("before_provider_request", ({ payload }, ctx) =>
-			additions.project(payload, ctx.model?.api),
-		);
 	pi.registerTool({
 		name: "highlight",
 		label: "Highlight",
 		...definition(categories),
-		async execute(id, input) {
+		async execute(_id, input) {
 			const { passages, results } = highlight(categories, input);
-			remember(id, passages);
+			refs.remember(categories, passages);
 			return {
 				content: [{ type: "text", text: JSON.stringify(results) }],
 				details: { items: passages },

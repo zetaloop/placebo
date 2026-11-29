@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { readConfig } from "./config.ts";
+import { messagesFor } from "./context.ts";
 import { intent } from "./highlight.ts";
 import { issued, readRefs, remember } from "./hook-refs.ts";
 
@@ -45,15 +46,22 @@ function handle({
 	if (!root) throw new Error("Missing PLUGIN_DATA");
 	const path = join(root, `${encodeURIComponent(session_id)}.refs`);
 	if (hookEventName === "PostToolUse") {
-		if (!tool_response?.isError)
+		if (tool_response && !tool_response.isError) {
 			remember(
 				path,
 				issued(
-					tool_response?.content?.find((p) => p.type === "text")?.text,
+					tool_response.content?.find((p) => p.type === "text")?.text,
 					tool_input,
 					pattern,
 				),
 			);
+			const notes = messagesFor(readConfig("codex").categories, tool_input);
+			if (notes.length)
+				return {
+					hookEventName,
+					additionalContext: notes.map((n) => n.content).join("\n\n"),
+				};
+		}
 	} else if (readRefs(path, pattern).arguments(tool_input)) {
 		return {
 			hookEventName,

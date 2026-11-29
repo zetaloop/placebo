@@ -11,24 +11,34 @@ const formatting = {
 	reject: Type.Boolean(),
 };
 const masking = { mask: Type.Boolean() };
-const messages = {
+const messages = <const R extends string[]>(...roles: R) => ({
 	message: Type.Object({
-		role: Type.Enum(["system", "developer", "user", "assistant"]),
+		role: Type.Enum<R>(roles),
 		content: text,
 	}),
-};
+});
+const conversation = messages("system", "user", "assistant");
 const routing = {
 	model: Type.String({ pattern: "^[^/\\s]+/\\S+$" }),
 	rewind: Type.Boolean(),
 };
-const actions = { ...formatting, ...masking, ...messages, ...routing };
+const actions = {
+	...formatting,
+	...masking,
+	...messages("system", "developer", "user", "assistant"),
+	...routing,
+};
 const hosts = {
-	pi: actions,
-	omp: { ...formatting, ...masking, ...messages },
-	opencode: { ...formatting, ...masking, ...routing },
-	dsh: formatting,
+	pi: { ...formatting, ...masking, ...conversation, ...routing },
+	omp: {
+		...formatting,
+		...masking,
+		...messages("developer", "user", "assistant"),
+	},
+	opencode: { ...formatting, ...masking, ...conversation, ...routing },
+	dsh: { ...formatting, ...messages("user") },
 	claude: formatting,
-	codex: formatting,
+	codex: { ...formatting, ...messages("developer") },
 	chatgpt: formatting,
 };
 type Host = keyof typeof hosts;
@@ -114,9 +124,11 @@ export function readConfig(host: Host | undefined) {
 		}
 	}
 	for (const [kind, rule] of Object.entries(categories)) {
-		for (const key of Object.keys(rule))
-			if (key !== "description" && !Object.hasOwn(fields, key))
+		for (const [key, value] of Object.entries(rule)) {
+			const schema = fields[key];
+			if (key !== "description" && (!schema || !Value.Check(schema, value)))
 				Reflect.deleteProperty(rule, key);
+		}
 		if (rule.reject && !rule.response)
 			throw new Error(
 				`${local.categories && Object.hasOwn(local.categories, kind) ? localPath : `${path}#`}/categories/${kind}: rejected citations need a response`,

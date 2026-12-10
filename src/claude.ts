@@ -1,13 +1,13 @@
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { readConfig } from "./config.ts";
-import { intent } from "./highlight.ts";
+import { type Categories, type Input, intent } from "./highlight.ts";
 import { issued, readRefs, remember } from "./hook-refs.ts";
 import { markdown } from "./markdown.ts";
 
 type Call = {
 	tool_name: string;
-	tool_input: { items?: { text: string }[] };
+	tool_input: Partial<Input>;
 	tool_response: string | { type: string; text?: string }[];
 };
 type Hook = { session_id: string } & (
@@ -29,12 +29,12 @@ const ours = (name: string) =>
 	name === "mcp__plugin_placebo_placebo__highlight" ||
 	name === "mcp__placebo__highlight";
 
-function folded(call: Call): string[] {
+function references(call: Call, categories: Categories) {
 	const content =
 		typeof call.tool_response === "string"
 			? call.tool_response
 			: call.tool_response.find((p) => p.type === "text")?.text;
-	return issued(content, call.tool_input);
+	return issued(content, call.tool_input, categories);
 }
 
 function handle(event: Hook) {
@@ -43,11 +43,14 @@ function handle(event: Hook) {
 	const path = join(root, `${encodeURIComponent(event.session_id)}.refs`);
 	const hookEventName = event.hook_event_name;
 	if (event.hook_event_name === "PostToolBatch") {
+		const { categories, injectHighlightAfterTools } = readConfig("claude");
 		const calls = event.tool_calls.filter((call) => ours(call.tool_name));
 		if (calls.length) {
-			remember(path, calls.flatMap(folded));
+			remember(
+				path,
+				calls.flatMap((call) => references(call, categories)),
+			);
 		} else {
-			const { categories, injectHighlightAfterTools } = readConfig("claude");
 			if (
 				Object.keys(categories).length &&
 				event.tool_calls.some((call) =>

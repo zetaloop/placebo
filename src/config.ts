@@ -6,9 +6,13 @@ import { Value } from "typebox/value";
 
 const text = Type.String({ pattern: "\\S" });
 const formatting = {
-	display: Type.Enum(["inline", "spam"]),
+	display: Type.Enum(["fold", "echo"]),
 	response: Type.String(),
 	reject: Type.Boolean(),
+};
+const rendered = {
+	...formatting,
+	display: Type.Enum(["fold", "inline", "echo"]),
 };
 const masking = { mask: Type.Boolean() };
 const messages = <const R extends string[]>(...roles: R) => ({
@@ -23,21 +27,21 @@ const routing = {
 	rewind: Type.Boolean(),
 };
 const actions = {
-	...formatting,
+	...rendered,
 	...masking,
 	...messages("system", "developer", "user", "assistant"),
 	...routing,
 };
 const hosts = {
-	pi: { ...formatting, ...masking, ...conversation, ...routing },
+	pi: { ...rendered, ...masking, ...conversation, ...routing },
 	omp: {
-		...formatting,
+		...rendered,
 		...masking,
 		...messages("developer", "user", "assistant"),
 	},
 	opencode: { ...formatting, ...masking, ...conversation, ...routing },
 	dsh: { ...formatting, ...messages("user") },
-	claude: formatting,
+	claude: rendered,
 	codex: { ...formatting, ...messages("developer") },
 	chatgpt: formatting,
 };

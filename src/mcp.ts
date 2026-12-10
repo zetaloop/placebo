@@ -56,9 +56,7 @@ serveStdio(() => {
 				},
 			},
 			(input) => {
-				const { results } = highlight(categories, input, ({ kind, text }) =>
-					categories[kind]?.display === "inline" ? text : marker(),
-				);
+				const { results } = highlight(categories, input, marker);
 				return { content: [{ type: "text", text: JSON.stringify(results) }] };
 			},
 		);

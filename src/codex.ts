@@ -2,14 +2,14 @@ import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { readConfig } from "./config.ts";
 import { messagesFor } from "./context.ts";
-import { intent } from "./highlight.ts";
+import { type Input, intent } from "./highlight.ts";
 import { issued, readRefs, remember } from "./hook-refs.ts";
 
 type Hook = {
 	hook_event_name: "PreToolUse" | "PostToolUse";
 	tool_name: string;
 	session_id: string;
-	tool_input: Record<string, unknown> & { items?: { text: string }[] };
+	tool_input: Record<string, unknown> & Partial<Input>;
 	tool_response?: {
 		content?: { type: string; text?: string }[];
 		isError?: boolean;
@@ -47,15 +47,17 @@ function handle({
 	const path = join(root, `${encodeURIComponent(session_id)}.refs`);
 	if (hookEventName === "PostToolUse") {
 		if (tool_response && !tool_response.isError) {
+			const { categories } = readConfig("codex");
 			remember(
 				path,
 				issued(
 					tool_response.content?.find((p) => p.type === "text")?.text,
 					tool_input,
+					categories,
 					pattern,
 				),
 			);
-			const notes = messagesFor(readConfig("codex").categories, tool_input);
+			const notes = messagesFor(categories, tool_input);
 			if (notes.length)
 				return {
 					hookEventName,

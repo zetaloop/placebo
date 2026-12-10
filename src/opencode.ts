@@ -103,10 +103,10 @@ export default {
 				async execute(input, call) {
 					if (!Value.Check(tool.parameters, input))
 						throw new Error("Invalid highlight passages");
-					const { results } = highlight(categories, input, ({ kind, text }) =>
-						categories[kind]?.display === "inline"
-							? text
-							: `[](<> "hl-${randomBytes(6).toString("base64url")}")`,
+					const { results } = highlight(
+						categories,
+						input,
+						() => `[](<> "hl-${randomBytes(6).toString("base64url")}")`,
 					);
 					const text = JSON.stringify(results);
 					await actions?.apply(call, input.items);

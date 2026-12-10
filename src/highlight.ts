@@ -11,7 +11,8 @@ export function passageLabel(
 	complete = true,
 ) {
 	const rule = categories[kind];
-	const inline = rule?.display === "inline" && !rule.reject;
+	const inline =
+		(rule?.display === "inline" || rule?.display === "echo") && !rule.reject;
 	const masked = complete && rule?.mask;
 	if (inline && !masked) return;
 	return ` ${inline ? "" : "spam "}${kind}${masked ? " (masked)" : ""}`;
@@ -48,14 +49,15 @@ export const newReference = () =>
 export function highlight(
 	categories: Categories,
 	{ items }: Input,
-	reference: (item: Input["items"][number]) => string = newReference,
+	reference = newReference,
 ) {
 	const passages: Passage[] = items.map((item) => {
 		if (!item.text.trim())
 			throw new Error("Each highlight needs a text fragment");
-		return categories[item.kind]?.reject
+		const rule = categories[item.kind];
+		return rule?.reject
 			? item
-			: { ...item, ref: reference(item) };
+			: { ...item, ref: rule?.display === "echo" ? item.text : reference() };
 	});
 	const results = passages.map(({ kind, ref }) => {
 		const response = categories[kind]?.response;

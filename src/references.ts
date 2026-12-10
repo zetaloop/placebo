@@ -8,7 +8,7 @@ export class References extends Map<string, string> {
 	}
 	remember(categories: Categories, passages: Passage[]) {
 		for (const { kind, text, ref } of passages)
-			if (ref)
+			if (ref && ref !== text)
 				this.set(ref, categories[kind]?.display === "inline" ? text : "");
 	}
 

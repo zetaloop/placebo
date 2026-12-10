@@ -62,15 +62,13 @@ export function apply(ctx: Context) {
 				presentationMeta: ({ items }) =>
 					items.flatMap((item, position) =>
 						categories[item.kind]?.reject ||
-						categories[item.kind]?.display !== "inline"
+						categories[item.kind]?.display !== "echo"
 							? [{ ...item, position }]
 							: [],
 					),
 			},
 			async execute(input) {
-				return highlight(categories, input, ({ kind, text }) =>
-					categories[kind]?.display === "inline" ? text : "⁕",
-				).results;
+				return highlight(categories, input, () => "⁕").results;
 			},
 			presentCall: () => ({ card: "generic", title: "Highlight" }),
 		}),

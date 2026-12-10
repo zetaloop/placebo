@@ -9,6 +9,7 @@ import {
 	missingItems,
 	passageLabel,
 } from "./highlight.ts";
+import { installActions } from "./omp-action.ts";
 import { emptyUsage, piMessages } from "./pi-messages.ts";
 
 export default function (omp: ExtensionAPI) {
@@ -16,6 +17,8 @@ export default function (omp: ExtensionAPI) {
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);
+	if (Object.values(categories).some((r) => r.model || r.rewind))
+		installActions(omp, categories);
 	omp.on("before_agent_start", (event) => ({
 		systemPrompt: [...event.systemPrompt, tool.promptGuidelines.join("\n")],
 	}));

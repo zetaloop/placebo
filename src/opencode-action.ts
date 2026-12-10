@@ -9,9 +9,15 @@ export async function installActions(
 	ctx: Plugin.Context,
 	categories: Categories,
 ) {
-	type Call = Pick<ToolContext, "sessionID" | "messageID">;
 	type Target = Parameters<typeof ctx.session.switchModel>[0]["model"];
-	const pending = new Map<string, { call: Call; target: Target | undefined }>();
+	type Batch = {
+		messageID: ToolContext["messageID"];
+		target?: { model: Target; index: number };
+		rewind: boolean;
+		retry: boolean;
+		ready: Promise<void>;
+	};
+	const pending = new Map<string, Batch>();
 	const retried = new Map<string, string>();
 	const controller = new AbortController();
 	const options = { signal: controller.signal };
@@ -53,10 +59,11 @@ export async function installActions(
 		const plan = pending.get(sessionID);
 		if (!plan) return;
 		pending.delete(sessionID);
+		if (!plan.rewind || (plan.retry && !plan.target)) return;
 		const last = messages.findLast(
 			(m) => m.role === "user" || m.role === "assistant",
 		);
-		if (last?.id !== plan.call.messageID || !client) return;
+		if (last?.id !== plan.messageID || !client) return;
 		const api = client;
 		const { interrupted } = await ctx.session.interrupt(
 			{ sessionID, resume: false },
@@ -70,14 +77,17 @@ export async function installActions(
 				const history = await ctx.session.context({ sessionID }, options);
 				if (
 					history.findLast((m) => m.type === "user" || m.type === "assistant")
-						?.id !== plan.call.messageID
+						?.id !== plan.messageID
 				)
 					return;
-				await api.session.revert.stage(plan.call, options);
+				await api.session.revert.stage(
+					{ sessionID, messageID: plan.messageID },
+					options,
+				);
 				await api.session.revert.commit({ sessionID }, options);
 				if (plan.target)
 					await ctx.session.switchModel(
-						{ sessionID, model: plan.target },
+						{ sessionID, model: plan.target.model },
 						options,
 					);
 				// OpenCode admits an empty prompt to wake the runner and omits it from provider messages.
@@ -93,49 +103,72 @@ export async function installActions(
 	});
 	return {
 		close: () => controller.abort(),
-		async apply({ sessionID, messageID }: Call, items: Input["items"]) {
+		apply({ sessionID, messageID, id }: ToolContext, items: Input["items"]) {
 			if (
 				!items.some(
 					({ kind }) => categories[kind]?.model || categories[kind]?.rewind,
 				)
 			)
 				return;
-			const history = await ctx.session.context({ sessionID }, options);
-			const i = history.findLastIndex((m) => m.id === messageID);
-			const current = history[i];
-			if (current?.type !== "assistant") return;
-			const action = sessionAction(
-				categories,
-				items,
-				`${current.model.providerID}/${current.model.id}`,
-			);
-			if (!action) return;
-			let target: Target | undefined;
-			if (action.model) {
-				const { data } = await ctx.model.list({ types: ["chat"] }, options);
-				const model = data.find(
-					(m) => `${m.providerID}/${m.id}` === action.model,
+			const previous = pending.get(sessionID);
+			const plan: Batch =
+				previous?.messageID === messageID
+					? previous
+					: {
+							messageID,
+							rewind: false,
+							retry: false,
+							ready: Promise.resolve(),
+						};
+			pending.set(sessionID, plan);
+			const update = plan.ready.then(async () => {
+				const history = await ctx.session.context({ sessionID }, options);
+				const i = history.findLastIndex((m) => m.id === messageID);
+				const current = history[i];
+				if (current?.type !== "assistant") return;
+				const action = sessionAction(
+					categories,
+					items,
+					`${current.model.providerID}/${current.model.id}`,
 				);
-				if (!model) throw new Error(`Unknown model: ${action.model}`);
-				target = { providerID: model.providerID, id: model.id };
-			}
-			if (!action.rewind) {
-				if (target)
-					await ctx.session.switchModel({ sessionID, model: target }, options);
-				return;
-			}
-			const retry = retried.get(sessionID);
-			if (
-				!target &&
-				retry &&
-				history
-					.slice(0, i)
-					.findLast((m) => m.type === "user" || m.type === "assistant")?.id ===
-					retry
-			)
-				return;
-			await connect();
-			pending.set(sessionID, { call: { sessionID, messageID }, target });
+				if (!action) return;
+				const index = current.content.findIndex(
+					(p) => p.type === "tool" && p.id === id,
+				);
+				let target = plan.target;
+				if (action.model && (!target || index < target.index)) {
+					const { data } = await ctx.model.list({ types: ["chat"] }, options);
+					const model = data.find(
+						(m) => `${m.providerID}/${m.id}` === action.model,
+					);
+					if (!model) throw new Error(`Unknown model: ${action.model}`);
+					target = {
+						model: { providerID: model.providerID, id: model.id },
+						index,
+					};
+				}
+				const rewind = plan.rewind || action.rewind;
+				const retry = retried.get(sessionID);
+				plan.retry =
+					!!retry &&
+					history
+						.slice(0, i)
+						.findLast((m) => m.type === "user" || m.type === "assistant")
+						?.id === retry;
+				if (rewind) {
+					if (!plan.retry || target) await connect();
+				} else if (target && target !== plan.target) {
+					await ctx.session.switchModel(
+						{ sessionID, model: target.model },
+						options,
+					);
+				}
+				if (target) plan.target = target;
+				plan.rewind = rewind;
+			});
+			// Each caller receives its own error; a failed call does not cancel its siblings.
+			plan.ready = update.catch(() => {});
+			return update;
 		},
 	};
 }

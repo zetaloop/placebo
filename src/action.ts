@@ -9,8 +9,8 @@ export function sessionAction(
 	let rewind = false;
 	for (const { kind } of items) {
 		const rule = categories[kind];
-		if (!rule || rule.model === current) continue;
-		model ??= rule.model;
+		if (!rule) continue;
+		if (rule.model !== current) model ??= rule.model;
 		rewind ||= !!rule.rewind;
 	}
 	return model || rewind ? { model, rewind } : undefined;

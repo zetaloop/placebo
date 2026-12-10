@@ -7,7 +7,7 @@ import { Value } from "typebox/value";
 const text = Type.String({ pattern: "\\S" });
 const formatting = {
 	display: Type.Enum(["inline", "spam"]),
-	response: text,
+	response: Type.String(),
 	reject: Type.Boolean(),
 };
 const masking = { mask: Type.Boolean() };
@@ -123,16 +123,12 @@ export function readConfig(host: Host | undefined) {
 			else Reflect.set(rule, key, checked(schema, value, `${at}/${key}`));
 		}
 	}
-	for (const [kind, rule] of Object.entries(categories)) {
+	for (const rule of Object.values(categories)) {
 		for (const [key, value] of Object.entries(rule)) {
 			const schema = fields[key];
 			if (key !== "description" && (!schema || !Value.Check(schema, value)))
 				Reflect.deleteProperty(rule, key);
 		}
-		if (rule.reject && !rule.response)
-			throw new Error(
-				`${local.categories && Object.hasOwn(local.categories, kind) ? localPath : `${path}#`}/categories/${kind}: rejected citations need a response`,
-			);
 	}
 	const canTrigger = host !== undefined && host !== "chatgpt";
 	if (!canTrigger && local.injectHighlightAfterTools !== undefined)

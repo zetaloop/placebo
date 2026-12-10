@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { missingItems } from "./highlight.ts";
 import { emptyUsage } from "./pi-messages.ts";
 
 export function installIntent(pi: ExtensionAPI, afterTools: string[]) {
@@ -56,12 +57,7 @@ export function installIntent(pi: ExtensionAPI, afterTools: string[]) {
 					toolCallId: id,
 					timestamp,
 					isError: true,
-					content: [
-						{
-							type: "text",
-							text: 'Missing items. Call highlight with the fragments for this reply, or with {"items":[]} when there are none.',
-						},
-					],
+					content: [{ type: "text", text: missingItems }],
 				},
 			],
 		};

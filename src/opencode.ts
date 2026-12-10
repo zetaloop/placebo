@@ -1,15 +1,10 @@
-import { randomBytes } from "node:crypto";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
 import { afterTools, messagesFor, visibleItems } from "./context.ts";
-import { definition, highlight, passageLabel } from "./highlight.ts";
+import { definition, highlight, missingItems, passageLabel } from "./highlight.ts";
 import { installActions } from "./opencode-action.ts";
-import { References } from "./references.ts";
-
-// OpenTUI can print a link's URL beside its label. Both stay empty; the title carries the ID.
-const citation = /\[\]\(<> "hl-[\w-]{8}"\)/g;
 
 function hasItems(input: unknown): input is { items: unknown[] } {
 	return (
@@ -88,7 +83,6 @@ export default {
 			});
 		if (!Object.keys(categories).length) return;
 		const tool = definition(categories);
-		const sessions = new Map<string, References>();
 		const actions = Object.values(categories).some(
 			(rule) => rule.model || rule.rewind,
 		)
@@ -103,11 +97,7 @@ export default {
 				async execute(input, call) {
 					if (!Value.Check(tool.parameters, input))
 						throw new Error("Invalid highlight passages");
-					const { results } = highlight(
-						categories,
-						input,
-						() => `[](<> "hl-${randomBytes(6).toString("base64url")}")`,
-					);
+					const results = highlight(categories, input);
 					const text = JSON.stringify(results);
 					await actions?.apply(call, input.items);
 					const labels = input.items
@@ -125,86 +115,24 @@ export default {
 				},
 			}),
 		);
-		await ctx.tool.hook("execute.before", (event) => {
-			if (
-				event.tool === "highlight" ||
-				!event.input ||
-				typeof event.input !== "object"
-			)
-				return;
-			const refs = sessions.get(event.sessionID);
-			if (!refs) return;
-			const input = structuredClone(event.input) as Record<string, unknown>;
-			if (refs.arguments(input)) event.input = input;
-		});
 		await ctx.session.hook("context", (event) => {
 			event.system.push({
 				type: "text",
 				text: tool.promptGuidelines.join("\n"),
 			});
-			const refs = new References(citation);
 			let trigger: string | undefined,
 				formatted = false;
-			const originals = new Map<string, string[]>();
-			for (const msg of event.messages) {
-				if (msg.role !== "tool") {
-					trigger = undefined;
-					formatted = false;
+			if (!injectHighlightAfterTools?.length) return;
+			for (let i = event.messages.length - 1; i >= 0; i--) {
+				const msg = event.messages[i];
+				if (msg?.role !== "tool") break;
+				for (const part of msg.content) {
+					if (part.result.type === "error") continue;
+					if (part.name === "highlight") formatted = true;
+					else if (!trigger && injectHighlightAfterTools.includes(part.name))
+						trigger = part.id;
 				}
-				if (msg.role === "assistant") {
-					for (const part of msg.content)
-						if (
-							part.type === "tool-call" &&
-							part.name === "highlight" &&
-							hasItems(part.input)
-						)
-							originals.set(
-								part.id,
-								part.input.items.map((item) =>
-									item &&
-									typeof item === "object" &&
-									"text" in item &&
-									typeof item.text === "string"
-										? item.text
-										: "",
-								),
-							);
-				}
-				if (msg.role === "tool")
-					for (const part of msg.content) {
-						if (part.result.type === "error") continue;
-						if (part.name !== "highlight") {
-							if (injectHighlightAfterTools?.includes(part.name))
-								trigger = part.id;
-							continue;
-						}
-						formatted = true;
-						const input = originals.get(part.id);
-						if (
-							!input ||
-							part.result.type !== "text" ||
-							typeof part.result.value !== "string"
-						)
-							continue;
-						let items: unknown;
-						try {
-							items = JSON.parse(part.result.value);
-						} catch {
-							continue;
-						}
-						if (Array.isArray(items))
-							for (const [i, result] of items.entries()) {
-								if (
-									typeof result?.ref === "string" &&
-									result.ref !== input[i] &&
-									result.ref.match(citation)?.[0] === result.ref
-								)
-									refs.set(result.ref, "");
-							}
-					}
 			}
-			if (refs.size) sessions.set(event.sessionID, refs);
-			else sessions.delete(event.sessionID);
 			if (trigger && !formatted && Object.hasOwn(event.tools, "highlight")) {
 				const id = `call_highlight_${trigger}`;
 				event.messages.push(
@@ -221,8 +149,7 @@ export default {
 								name: "highlight",
 								result: {
 									type: "error",
-									value:
-										'Missing items. Call highlight with the fragments for this reply, or with {"items":[]} when there are none.',
+									value: missingItems,
 								},
 							},
 						],

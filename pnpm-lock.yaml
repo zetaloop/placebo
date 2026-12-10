@@ -187,10 +187,6 @@ overrides:
 importers:
 
   .:
-    dependencies:
-      marked:
-        specifier: ^18.3.0
-        version: 18.3.0
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: ^4.2.0-alpha.1
@@ -1871,11 +1867,6 @@ packages:
 
   marked@18.0.11:
     resolution: {integrity: sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==}
-    engines: {node: '>= 20'}
-    hasBin: true
-
-  marked@18.3.0:
-    resolution: {integrity: sha512-ed8zmPXlBb3UfGXN5iHMQyMhFpdqLgoV5umUXx/Q1R+FW3q8VpqpyoKUwlENL9appo2UMvNLURDVaT3AMOryGA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -4141,8 +4132,6 @@ snapshots:
       marked: 18.0.11
 
   marked@18.0.11: {}
-
-  marked@18.3.0: {}
 
   mime-db@1.54.0: {}
 

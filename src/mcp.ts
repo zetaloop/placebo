@@ -1,15 +1,9 @@
 #!/usr/bin/env node
-import { randomBytes } from "node:crypto";
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import pkg from "../package.json" with { type: "json" };
 import { readConfig } from "./config.ts";
-import {
-	definition,
-	highlight,
-	type Input,
-	newReference,
-} from "./highlight.ts";
+import { citation, definition, highlight, type Input } from "./highlight.ts";
 
 const [client, ...extra] = process.argv.slice(2);
 if (
@@ -25,16 +19,14 @@ const { categories } = readConfig(client);
 const tool = Object.keys(categories).length
 	? definition(categories)
 	: undefined;
-function marker() {
+function marker(position: number) {
 	switch (client) {
-		case "claude":
-			return newReference();
 		case "codex":
-			return `![](<> "hl-${randomBytes(6).toString("base64url")}")`;
+			return `!${citation(position)}`;
 		case "chatgpt":
-			return "citeturn999999view999999";
+			return `citeturn999999view${position}`;
 		default:
-			return "⁕";
+			return citation(position);
 	}
 }
 serveStdio(() => {
@@ -56,7 +48,7 @@ serveStdio(() => {
 				},
 			},
 			(input) => {
-				const { results } = highlight(categories, input, marker);
+				const results = highlight(categories, input, marker);
 				return { content: [{ type: "text", text: JSON.stringify(results) }] };
 			},
 		);

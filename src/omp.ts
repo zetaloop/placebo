@@ -1,7 +1,4 @@
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { jsx } from "@oh-my-pi/pi-tui";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
@@ -9,58 +6,20 @@ import { visibleItems } from "./context.ts";
 import {
 	definition,
 	highlight,
-	type Passage,
+	type Input,
+	missingItems,
 	passageLabel,
 } from "./highlight.ts";
-import { markdown } from "./markdown.ts";
 import { emptyUsage, piMessages } from "./pi-messages.ts";
-import { References } from "./references.ts";
 
 export default function (omp: ExtensionAPI) {
 	const { categories, injectHighlightAfterTools } = readConfig("omp");
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);
-	const refs = new References();
-	function restore(ctx: ExtensionContext) {
-		refs.clear();
-		for (const entry of ctx.sessionManager.getBranch()) {
-			if (entry.type !== "message") continue;
-			const msg = entry.message;
-			if (
-				msg.role === "toolResult" &&
-				msg.toolName === "highlight" &&
-				!msg.isError
-			)
-				refs.remember(
-					categories,
-					(msg.details as { items?: Passage[] } | undefined)?.items ?? [],
-				);
-		}
-	}
-	omp.on("session_start", (_, ctx) => restore(ctx));
-	omp.on("session_switch", (_, ctx) => restore(ctx));
-	omp.on("session_branch", (_, ctx) => restore(ctx));
-	omp.on("session_tree", (_, ctx) => restore(ctx));
 	omp.on("before_agent_start", (event) => ({
 		systemPrompt: [...event.systemPrompt, tool.promptGuidelines.join("\n")],
 	}));
-	omp.registerAssistantTextRenderer(({ text, streaming }) =>
-		markdown(text, refs, streaming),
-	);
-	omp.on("assistant_message", (event, ctx) => {
-		if (ctx.hasUI) return;
-		return {
-			content: event.message.content.map((p) =>
-				p.type === "text" ? { ...p, text: markdown(p.text, refs) } : p,
-			),
-		};
-	});
-	omp.on("tool_call", (event) => {
-		if (!refs.size || event.toolName === "highlight") return;
-		const input = structuredClone(event.input) as Record<string, unknown>;
-		if (refs.arguments(input)) return { input };
-	});
 	const masked = Object.values(categories).some((rule) => rule.mask);
 	const annotate = Object.values(categories).some((rule) => rule.message);
 	omp.on("context", ({ messages }, ctx) => {
@@ -150,18 +109,13 @@ export default function (omp: ExtensionAPI) {
 					toolCallId: id,
 					timestamp,
 					isError: true,
-					content: [
-						{
-							type: "text",
-							text: 'Missing items. Call highlight with the fragments for this reply, or with {"items":[]} when there are none.',
-						},
-					],
+					content: [{ type: "text", text: missingItems }],
 				},
 			],
 		};
 	});
 	const parameters = { ...tool.parameters };
-	omp.registerTool<typeof parameters, { items: Passage[] }>({
+	omp.registerTool<typeof parameters, Input>({
 		name: "highlight",
 		label: "Highlight",
 		description: tool.description,
@@ -171,11 +125,10 @@ export default function (omp: ExtensionAPI) {
 		async execute(_id, input) {
 			if (!Value.Check(tool.parameters, input))
 				throw new Error("Invalid highlight passages");
-			const { passages, results } = highlight(categories, input);
-			refs.remember(categories, passages);
+			const results = highlight(categories, input);
 			return {
 				content: [{ type: "text", text: JSON.stringify(results) }],
-				details: { items: passages },
+				details: input,
 			};
 		},
 		renderCall(input, { expanded, isPartial }) {

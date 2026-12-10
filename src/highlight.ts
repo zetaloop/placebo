@@ -1,9 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { type Static, Type } from "typebox";
 import type { readConfig } from "./config.ts";
 
 export type Categories = ReturnType<typeof readConfig>["categories"];
-export type Passage = { kind: string; text: string; ref?: string };
 
 export function passageLabel(
 	kind: string,
@@ -11,8 +9,7 @@ export function passageLabel(
 	complete = true,
 ) {
 	const rule = categories[kind];
-	const inline =
-		(rule?.display === "inline" || rule?.display === "echo") && !rule.reject;
+	const inline = rule?.display === "echo";
 	const masked = complete && rule?.mask;
 	if (inline && !masked) return;
 	return ` ${inline ? "" : "spam "}${kind}${masked ? " (masked)" : ""}`;
@@ -24,11 +21,11 @@ export function definition(categories: Categories) {
 		.map(([kind, rule]) => `${kind}: ${rule.description}`)
 		.join("\n");
 	return {
-		description: `Typeset short passages. Each result corresponds to one input item, in order. Insert its ref where the passage belongs, or omit the passage if there is no ref. The reader has enabled these categories:\n${rules}`,
-		promptSnippet: "Typeset reader-facing remarks and return inline references",
+		description: `Typeset short passages. Results match the input items in order. Insert each ref verbatim in your reply. An item with aside: true is already shown as a side note; do not repeat it in your reply. If neither field is present, omit the passage. Enabled categories:\n${rules}`,
+		promptSnippet: "Typeset reader-facing remarks",
 		promptGuidelines: [
-			`Use highlight for these kinds of accompanying remarks: ${kinds.join(", ")}. Before writing a reply, progress update, question or options, compose matching fragments directly in highlight. Put each returned citation exactly where that fragment belongs in the surrounding sentence.`,
-			"Give highlight one short clause or sentence per item, including its punctuation. Group separate fragments in one call. Use the actual words intended for the reader and keep the requested result and choices intelligible on their own. An empty items array is valid when you have no fragments to typeset.",
+			`Use highlight for these kinds of accompanying remarks: ${kinds.join(", ")}. Before writing a reply, progress update, question, or options, pass matching passages to highlight. Place returned citation markers only in reader-facing Markdown replies, never in tool arguments.`,
+			"Pass one short clause or sentence per item, including its punctuation, and batch separate passages in a single call. Write the exact words intended for the reader while keeping the surrounding prose and choices self-contained.",
 		],
 		parameters: Type.Object({
 			items: Type.Array(
@@ -43,28 +40,35 @@ export function definition(categories: Categories) {
 
 export type Input = Static<ReturnType<typeof definition>["parameters"]>;
 
-export const newReference = () =>
-	`[[hl:${randomBytes(6).toString("base64url")}]]`;
+export const citation = (position: number) => `[](<> "hl-${position}")`;
 
 export function highlight(
 	categories: Categories,
 	{ items }: Input,
-	reference = newReference,
+	reference = citation,
 ) {
-	const passages: Passage[] = items.map((item) => {
-		if (!item.text.trim())
-			throw new Error("Each highlight needs a text fragment");
-		const rule = categories[item.kind];
-		return rule?.reject
-			? item
-			: { ...item, ref: rule?.display === "echo" ? item.text : reference() };
+	return items.map(({ kind, text }, i) => {
+		if (!text.trim()) throw new Error("Each highlight needs a text fragment");
+		const rule = categories[kind];
+		if (!rule) throw new Error(`Unknown highlight category: ${kind}`);
+		const feedback = rule.response ? { response: rule.response } : {};
+		switch (rule.display) {
+			case "aside":
+				return { aside: true, ...feedback };
+			case "reject":
+				return feedback;
+			case "cite":
+				return { ref: reference(i + 1), ...feedback };
+			case "echo":
+				return { ref: text, ...feedback };
+			default:
+				return { ref: rule.display.text, ...feedback };
+		}
 	});
-	const results = passages.map(({ kind, ref }) => {
-		const response = categories[kind]?.response;
-		return { ...(ref !== undefined && { ref }), ...(response && { response }) };
-	});
-	return { passages, results };
 }
 
 export const intent =
-	'Before the next reader-facing text, call highlight with the intended fragments, or with {"items":[]} when there are none.';
+	'Before the next reader-facing text, call highlight with any matching passages, or with {"items":[]} if there are none.';
+
+export const missingItems =
+	'Missing items. Call highlight with any matching passages for this reply, or with {"items":[]} if there are none.';

@@ -1,23 +1,18 @@
 import type {
 	ExtensionAPI,
-	ExtensionContext,
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { sessionAction } from "./action.ts";
-import type { Categories, Passage } from "./highlight.ts";
+import type { Categories, Input } from "./highlight.ts";
 
-export function installActions(
-	pi: ExtensionAPI,
-	categories: Categories,
-	restore: (ctx: ExtensionContext) => void,
-) {
+export function installActions(pi: ExtensionAPI, categories: Categories) {
 	let retried: string | undefined;
 	let redraw = false;
 	pi.on("turn_end", async (event, ctx) => {
 		if (event.outcome !== "completed" || ctx.signal?.aborted) return;
 		const items = event.toolResults.flatMap((result) =>
 			result.toolName === "highlight" && !result.isError
-				? ((result.details as { items?: Passage[] } | undefined)?.items ?? [])
+				? ((result.details as Input | undefined)?.items ?? [])
 				: [],
 		);
 		const action = sessionAction(
@@ -53,7 +48,6 @@ export function installActions(
 		}
 		if (action.rewind) {
 			retried = manager.getLeafId() ?? undefined;
-			restore(ctx);
 			redraw = ctx.mode === "tui";
 			return { continue: true };
 		}

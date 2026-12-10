@@ -113,12 +113,9 @@
 			"optional": true
 		}
 	},
-	"dependencies": {
-		"marked": "^18.3.0"
-	},
-	"packageManager": "pnpm@12.23.0",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/zetaloop/placebo.git"
-	}
+	},
+	"packageManager": "pnpm@12.23.0"
 }

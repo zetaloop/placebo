@@ -6,13 +6,11 @@ import { Value } from "typebox/value";
 
 const text = Type.String({ pattern: "\\S" });
 const formatting = {
-	display: Type.Enum(["fold", "echo"]),
+	display: Type.Union([
+		Type.Enum(["cite", "aside", "echo", "reject"]),
+		Type.Object({ text: Type.String() }, { additionalProperties: false }),
+	]),
 	response: Type.String(),
-	reject: Type.Boolean(),
-};
-const rendered = {
-	...formatting,
-	display: Type.Enum(["fold", "inline", "echo"]),
 };
 const masking = { mask: Type.Boolean() };
 const messages = <const R extends string[]>(...roles: R) => ({
@@ -27,21 +25,21 @@ const routing = {
 	rewind: Type.Boolean(),
 };
 const actions = {
-	...rendered,
+	...formatting,
 	...masking,
 	...messages("system", "developer", "user", "assistant"),
 	...routing,
 };
 const hosts = {
-	pi: { ...rendered, ...masking, ...conversation, ...routing },
+	pi: { ...formatting, ...masking, ...conversation, ...routing },
 	omp: {
-		...rendered,
+		...formatting,
 		...masking,
 		...messages("developer", "user", "assistant"),
 	},
 	opencode: { ...formatting, ...masking, ...conversation, ...routing },
 	dsh: { ...formatting, ...messages("user") },
-	claude: rendered,
+	claude: formatting,
 	codex: { ...formatting, ...messages("developer") },
 	chatgpt: formatting,
 };
@@ -51,6 +49,7 @@ const Category = Type.Object(
 	{
 		description: text,
 		...Type.Partial(Type.Object(actions)).properties,
+		display: formatting.display,
 	},
 	{ additionalProperties: false },
 );

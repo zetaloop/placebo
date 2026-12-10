@@ -52,6 +52,7 @@ export function apply(ctx: Context) {
 						additionalProperties: false,
 						properties: {
 							ref: { type: "string" },
+							aside: { type: "boolean" },
 							response: { type: "string" },
 						},
 					},
@@ -61,14 +62,13 @@ export function apply(ctx: Context) {
 				],
 				presentationMeta: ({ items }) =>
 					items.flatMap((item, position) =>
-						categories[item.kind]?.reject ||
 						categories[item.kind]?.display !== "echo"
 							? [{ ...item, position }]
 							: [],
 					),
 			},
 			async execute(input) {
-				return highlight(categories, input, () => "⁕").results;
+				return highlight(categories, input);
 			},
 			presentCall: () => ({ card: "generic", title: "Highlight" }),
 		}),

@@ -16,7 +16,7 @@ export const name = "placebo";
 export const inject = ["tools", "systemPrompt"];
 
 export function apply(ctx: Context) {
-	const { categories, injectHighlightAfterTools } = readConfig("dsh");
+	const { categories, afterTools } = readConfig("dsh");
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);
@@ -74,7 +74,7 @@ export function apply(ctx: Context) {
 		}),
 	);
 	if (
-		injectHighlightAfterTools?.length ||
+		afterTools.length ||
 		Object.values(categories).some((rule) => rule.message)
 	)
 		ctx.on("tools/post-execute", async (call, result, next) => {
@@ -84,7 +84,7 @@ export function apply(ctx: Context) {
 				call.name === "highlight"
 					? messagesFor(categories, call.arguments).map((n) => n.content)
 					: [];
-			if (injectHighlightAfterTools?.includes(call.name)) notes.push(intent);
+			if (afterTools.includes(call.name)) notes.push(intent);
 			if (!notes.length) return decision;
 			return {
 				...decision,

@@ -2,7 +2,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { afterTools, messagesFor, visibleItems } from "./context.ts";
+import { afterResults, messagesFor, visibleItems } from "./context.ts";
 import { definition, highlight, missingItems, passageLabel } from "./highlight.ts";
 import { installActions } from "./opencode-action.ts";
 
@@ -18,7 +18,7 @@ function hasItems(input: unknown): input is { items: unknown[] } {
 export default {
 	id: "placebo",
 	async setup(ctx) {
-		const { categories, injectHighlightAfterTools } = readConfig("opencode");
+		const { categories, afterTools } = readConfig("opencode");
 		const requests = ["context", "compaction", "title", "generate"] as const;
 		for (const request of requests)
 			await ctx.session.hook(request, async (event) => {
@@ -122,14 +122,14 @@ export default {
 			});
 			let trigger: string | undefined,
 				formatted = false;
-			if (!injectHighlightAfterTools?.length) return;
+			if (!afterTools.length) return;
 			for (let i = event.messages.length - 1; i >= 0; i--) {
 				const msg = event.messages[i];
 				if (msg?.role !== "tool") break;
 				for (const part of msg.content) {
 					if (part.result.type === "error") continue;
 					if (part.name === "highlight") formatted = true;
-					else if (!trigger && injectHighlightAfterTools.includes(part.name))
+					else if (!trigger && afterTools.includes(part.name))
 						trigger = part.id;
 				}
 			}
@@ -160,26 +160,41 @@ export default {
 		if (Object.values(categories).some((rule) => rule.message))
 			for (const request of requests)
 				await ctx.session.hook(request, (event) => {
-					const calls = new Map<string, ReturnType<typeof messagesFor>>();
-					event.messages = afterTools(event.messages, (msg) => {
-						if (msg.role === "assistant")
-							for (const part of msg.content)
-								if (part.type === "tool-call" && part.name === "highlight")
-									calls.set(part.id, messagesFor(categories, part.input));
-						if (msg.role !== "tool") return;
-						const extra: SessionRequestMessage[] = [];
-						for (const part of msg.content) {
-							if (part.name !== "highlight" || part.result.type === "error")
-								continue;
-							for (const { role, content } of calls.get(part.id) ?? [])
+					event.messages = afterResults(
+						event.messages,
+						(m) => m.role === "tool",
+						(batch, parent) => {
+							if (parent?.role !== "assistant") return [];
+							const completed = new Set(
+								batch.flatMap((m) =>
+									m.content
+										.filter(
+											(p) =>
+												p.name === "highlight" && p.result.type !== "error",
+										)
+										.map((p) => p.id),
+								),
+							);
+							const inputs = parent.content.flatMap((p) =>
+								p.type === "tool-call" &&
+								p.name === "highlight" &&
+								completed.has(p.id)
+									? [p.input]
+									: [],
+							);
+							const extra: SessionRequestMessage[] = [];
+							for (const { role, content } of messagesFor(
+								categories,
+								...inputs,
+							))
 								if (role !== "developer")
 									extra.push({
 										role,
 										content: [{ type: "text", text: content }],
 									});
-						}
-						return extra;
-					});
+							return extra;
+						},
+					);
 				});
 		if (Object.values(categories).some((rule) => rule.mask))
 			for (const request of requests)

@@ -5,75 +5,76 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 
 const text = Type.String({ pattern: "\\S" });
-const formatting = {
-	display: Type.Union([
-		Type.Enum(["cite", "aside", "echo", "reject"]),
-		Type.Object({ text: Type.String() }, { additionalProperties: false }),
-	]),
-	response: Type.String(),
-};
-const masking = { mask: Type.Boolean() };
-const messages = <const R extends string[]>(...roles: R) => ({
-	message: Type.Object({
-		role: Type.Enum<R>(roles),
+const Message = Type.Object(
+	{
+		role: Type.Enum(["system", "developer", "user", "assistant"]),
 		content: text,
-	}),
-});
-const conversation = messages("system", "user", "assistant");
-const routing = {
-	model: Type.String({ pattern: "^[^/\\s]+/\\S+$" }),
-	rewind: Type.Boolean(),
-};
-const actions = {
-	...formatting,
-	...masking,
-	...messages("system", "developer", "user", "assistant"),
-	...routing,
-};
-const hosts = {
-	pi: { ...formatting, ...masking, ...conversation, ...routing },
-	omp: {
-		...formatting,
-		...masking,
-		...messages("developer", "user", "assistant"),
 	},
-	opencode: { ...formatting, ...masking, ...conversation, ...routing },
-	dsh: { ...formatting, ...messages("user") },
-	claude: formatting,
-	codex: { ...formatting, ...messages("developer") },
-	chatgpt: formatting,
-};
-type Host = keyof typeof hosts;
-
+	{ additionalProperties: false },
+);
+export type Message = Static<typeof Message>;
 const Category = Type.Object(
 	{
 		description: text,
-		...Type.Partial(Type.Object(actions)).properties,
-		display: formatting.display,
+		display: Type.Union([
+			Type.Enum(["cite", "aside", "echo", "reject"]),
+			Type.Object({ text: Type.String() }, { additionalProperties: false }),
+		]),
+		response: Type.Optional(Type.String()),
+		mask: Type.Optional(Type.Boolean()),
+		message: Type.Optional(Type.Union([text, Message])),
+		model: Type.Optional(Type.String({ pattern: "^[^/\\s]+/\\S+$" })),
+		rewind: Type.Optional(Type.Boolean()),
 	},
 	{ additionalProperties: false },
 );
+const hosts = [
+	"pi",
+	"omp",
+	"opencode",
+	"dsh",
+	"claude",
+	"codex",
+	"chatgpt",
+] as const;
+type Host = (typeof hosts)[number];
 const triggers = Type.Array(Type.String({ minLength: 1 }));
-const Config = Type.Partial(
-	Type.Object({
-		categories: Type.Record(Type.String(), Category),
-		injectHighlightAfterTools: triggers,
-		...Object.fromEntries(
-			Object.keys(hosts).map((host) => [host, Type.Unknown()]),
-		),
-	}),
-	{ additionalProperties: false },
-);
-const Overrides = Type.Partial(
-	Type.Object({
-		categories: Type.Record(
+const fields = {
+	categories: Type.Optional(
+		Type.Record(
 			Type.String(),
-			Type.Record(Type.String(), Type.Unknown()),
+			Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()]),
 		),
-		injectHighlightAfterTools: triggers,
-	}),
+	),
+	afterTools: Type.Optional(Type.Unknown()),
+};
+const Section = Type.Object(fields, { additionalProperties: false });
+const Config = Type.Object(
+	{
+		...fields,
+		...Object.fromEntries(
+			hosts.map((host) => [host, Type.Optional(Type.Unknown())]),
+		),
+	},
 	{ additionalProperties: false },
 );
+
+function hostMessage(
+	host: Host | undefined,
+	message: Static<typeof Category>["message"],
+): Message | undefined {
+	if (!message || !host || host === "chatgpt") return;
+	const role = typeof message === "string" ? undefined : message.role;
+	const content = typeof message === "string" ? message : message.content;
+	if (host === "dsh")
+		return !role || role === "user" ? { role: "user", content } : undefined;
+	if (!role || role === "system" || role === "developer")
+		return {
+			role: host === "omp" || host === "codex" ? "developer" : "system",
+			content,
+		};
+	if (host !== "claude" && host !== "codex") return { role, content };
+}
 
 function checked<S extends TSchema>(
 	schema: S,
@@ -103,45 +104,38 @@ export function readConfig(host: Host | undefined) {
 	const config = checked(Config, input, path);
 	const localPath = `${path}#/${host}`;
 	const local = checked(
-		Overrides,
+		Section,
 		host && Object.hasOwn(config, host) ? Reflect.get(config, host) : {},
 		localPath,
 	);
-	const fields: Record<string, TSchema> = host ? hosts[host] : formatting;
-	const categories = Object.fromEntries<Static<typeof Category>>(
-		Object.entries(config.categories ?? {}).map(([kind, rule]) => [
-			kind,
-			{ ...rule },
-		]),
-	);
+	const rules = new Map(Object.entries(config.categories ?? {}));
 	for (const [kind, changes] of Object.entries(local.categories ?? {})) {
-		const at = `${localPath}/categories/${kind}`;
-		const rule = Object.hasOwn(categories, kind) && categories[kind];
-		if (!rule) throw new Error(`${at}: unknown category`);
-		for (const [key, value] of Object.entries(changes)) {
-			const schema = Object.hasOwn(fields, key) && fields[key];
-			if (!schema)
-				throw new Error(`${at}/${key}: unsupported setting for ${host}`);
-			if (value === null) Reflect.deleteProperty(rule, key);
-			else Reflect.set(rule, key, checked(schema, value, `${at}/${key}`));
-		}
+		if (changes === null) rules.delete(kind);
+		else rules.set(kind, { ...rules.get(kind), ...changes });
 	}
-	for (const rule of Object.values(categories)) {
-		for (const [key, value] of Object.entries(rule)) {
-			const schema = fields[key];
-			if (key !== "description" && (!schema || !Value.Check(schema, value)))
-				Reflect.deleteProperty(rule, key);
-		}
-	}
-	const canTrigger = host !== undefined && host !== "chatgpt";
-	if (!canTrigger && local.injectHighlightAfterTools !== undefined)
-		throw new Error(
-			`${localPath}/injectHighlightAfterTools: unsupported setting for ${host}`,
-		);
-	return {
-		categories,
-		injectHighlightAfterTools: canTrigger
-			? (local.injectHighlightAfterTools ?? config.injectHighlightAfterTools)
-			: undefined,
-	};
+	const categories = Object.fromEntries(
+		[...rules].flatMap(([kind, fields]) => {
+			if (!fields) return [];
+			const from = Object.hasOwn(local.categories ?? {}, kind)
+				? localPath
+				: `${path}#`;
+			const { message, ...rule } = checked(
+				Category,
+				Object.fromEntries(
+					Object.entries(fields).filter(([, v]) => v !== null),
+				),
+				`${from}/categories/${kind}`,
+			);
+			return [
+				[kind, { ...rule, message: hostMessage(host, message) }] as const,
+			];
+		}),
+	);
+	const localTools = Object.hasOwn(local, "afterTools");
+	const afterTools = checked(
+		triggers,
+		(localTools ? local.afterTools : config.afterTools) ?? [],
+		`${localTools ? localPath : `${path}#`}/afterTools`,
+	);
+	return { categories, afterTools };
 }

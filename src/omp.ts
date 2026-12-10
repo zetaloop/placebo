@@ -13,7 +13,7 @@ import {
 import { emptyUsage, piMessages } from "./pi-messages.ts";
 
 export default function (omp: ExtensionAPI) {
-	const { categories, injectHighlightAfterTools } = readConfig("omp");
+	const { categories, afterTools } = readConfig("omp");
 	const kinds = Object.keys(categories);
 	if (!kinds.length) return;
 	const tool = definition(categories);
@@ -63,7 +63,7 @@ export default function (omp: ExtensionAPI) {
 			: context;
 		let trigger: { id: string; timestamp: number } | undefined;
 		if (
-			injectHighlightAfterTools?.length &&
+			afterTools.length &&
 			ctx.model &&
 			omp.getActiveTools().includes("highlight")
 		) {
@@ -80,7 +80,7 @@ export default function (omp: ExtensionAPI) {
 					trigger = undefined;
 					break;
 				}
-				if (!trigger && injectHighlightAfterTools.includes(msg.toolName))
+				if (!trigger && afterTools.includes(msg.toolName))
 					trigger = {
 						id: `call_highlight_${msg.toolCallId.split("|", 1)[0]}`,
 						timestamp: msg.timestamp,

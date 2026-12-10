@@ -8,12 +8,11 @@ import { installIntent } from "./pi-intent.ts";
 import { piMessages } from "./pi-messages.ts";
 
 export default function (pi: ExtensionAPI) {
-	const { categories, injectHighlightAfterTools } = readConfig("pi");
+	const { categories, afterTools } = readConfig("pi");
 	if (!Object.keys(categories).length) return;
 	if (Object.values(categories).some((rule) => rule.model || rule.rewind))
 		installActions(pi, categories);
-	if (injectHighlightAfterTools?.length)
-		installIntent(pi, injectHighlightAfterTools);
+	if (afterTools.length) installIntent(pi, afterTools);
 	if (Object.values(categories).some((rule) => rule.message))
 		pi.on("context_with_system", ({ messages }) => ({
 			messages: piMessages(messages, categories),

@@ -18,13 +18,10 @@ function handle({
 	tool_input,
 	tool_response,
 }: Hook) {
-	const { categories, injectHighlightAfterTools } = readConfig("codex");
+	const { categories, afterTools } = readConfig("codex");
 	const ours = tool_name === "mcp__placebo__highlight";
 	if (!ours) {
-		if (
-			Object.keys(categories).length &&
-			injectHighlightAfterTools?.includes(tool_name)
-		)
+		if (Object.keys(categories).length && afterTools.includes(tool_name))
 			return { hookEventName, additionalContext: intent };
 		return;
 	}

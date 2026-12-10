@@ -2,85 +2,15 @@ import type { Plugin } from "@opencode/plugin";
 import type { SessionRequestMessage } from "@opencode/plugin/promise/session";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { afterResults, messagesFor, visibleItems } from "./context.ts";
-import { definition, highlight, missingItems, passageLabel } from "./highlight.ts";
+import { afterResults, maskFor, messagesFor } from "./context.ts";
+import { definition, highlight, missingItems } from "./highlight.ts";
 import { installActions } from "./opencode-action.ts";
-
-function hasItems(input: unknown): input is { items: unknown[] } {
-	return (
-		!!input &&
-		typeof input === "object" &&
-		"items" in input &&
-		Array.isArray(input.items)
-	);
-}
 
 export default {
 	id: "placebo",
 	async setup(ctx) {
 		const { categories, afterTools } = readConfig("opencode");
 		const requests = ["context", "compaction", "title", "generate"] as const;
-		for (const request of requests)
-			await ctx.session.hook(request, async (event) => {
-				if (
-					!event.messages.some(
-						(m) =>
-							m.role === "tool" &&
-							m.content.some(
-								(p) => p.name === "highlight" && p.result.type === "content",
-							),
-					)
-				)
-					return;
-				// Tool metadata survives reopening, but OpenCode leaves it out of request messages.
-				const history = await ctx.session.context({
-					sessionID: event.sessionID,
-				});
-				const stored = new Map(history.map((m) => [String(m.id), m]));
-				let parent: (typeof history)[number] | undefined;
-				event.messages = event.messages.map((msg) => {
-					if (msg.role !== "tool") {
-						parent =
-							msg.role === "assistant" && msg.id
-								? stored.get(msg.id)
-								: undefined;
-						return msg;
-					}
-					if (parent?.type !== "assistant") return msg;
-					const calls = parent.content;
-					return {
-						...msg,
-						content: msg.content.map((part) => {
-							if (part.name !== "highlight" || part.result.type !== "content")
-								return part;
-							const call = calls.find(
-								(p) => p.type === "tool" && p.id === part.id,
-							);
-							if (
-								call?.type !== "tool" ||
-								call.name !== "highlight" ||
-								call.state.status !== "completed"
-							)
-								return part;
-							const label = call.state.metadata?.placebo;
-							if (typeof label !== "string") return part;
-							const [receipt, row, ...rest] = part.result.value;
-							if (
-								receipt?.type !== "text" ||
-								row?.type !== "text" ||
-								row.text !== label
-							)
-								return part;
-							return {
-								...part,
-								result: rest.length
-									? { type: "content", value: [receipt, ...rest] }
-									: { type: "text", value: receipt.text },
-							};
-						}),
-					};
-				});
-			});
 		if (!Object.keys(categories).length) return;
 		const tool = definition(categories);
 		const actions = Object.values(categories).some(
@@ -98,19 +28,11 @@ export default {
 					if (!Value.Check(tool.parameters, input))
 						throw new Error("Invalid highlight passages");
 					const results = highlight(categories, input);
-					const text = JSON.stringify(results);
 					await actions?.apply(call, input.items);
-					const labels = input.items
-						.filter(({ kind }) => categories[kind]?.mask)
-						.map(({ kind }) => passageLabel(kind, categories));
-					if (!labels.length) return { content: text };
-					const label = labels.join("\n");
+					// The receipt pairs with the input by position, so it must reach the model whole.
 					return {
-						metadata: { placebo: label },
-						content: [
-							{ type: "text", text },
-							{ type: "text", text: label },
-						],
+						content: JSON.stringify(results),
+						metadata: { truncated: false },
 					};
 				},
 			}),
@@ -157,10 +79,10 @@ export default {
 				);
 			}
 		});
-		if (Object.values(categories).some((rule) => rule.message))
+		if (Object.values(categories).some((rule) => rule.message || rule.mask))
 			for (const request of requests)
 				await ctx.session.hook(request, (event) => {
-					event.messages = afterResults(
+					const annotated = afterResults(
 						event.messages,
 						(m) => m.role === "tool",
 						(batch, parent) => {
@@ -195,30 +117,44 @@ export default {
 							return extra;
 						},
 					);
-				});
-		if (Object.values(categories).some((rule) => rule.mask))
-			for (const request of requests)
-				await ctx.session.hook(request, (event) => {
-					event.messages = event.messages.map((msg) =>
-						msg.role !== "assistant"
-							? msg
-							: {
-									...msg,
-									content: msg.content.map((part) =>
-										part.type === "tool-call" &&
-										part.name === "highlight" &&
-										hasItems(part.input)
-											? {
-													...part,
-													input: {
-														...part.input,
-														items: visibleItems(part.input.items, categories),
-													},
-												}
-											: part,
-									),
-								},
-					);
+					const masks = new Map<
+						string,
+						NonNullable<ReturnType<typeof maskFor>>
+					>();
+					event.messages = annotated.map((msg) => {
+						if (msg.role !== "tool") masks.clear();
+						if (msg.role === "assistant") {
+							const content = msg.content.map((p) => {
+								if (p.type !== "tool-call" || p.name !== "highlight") return p;
+								const mask = maskFor(p.input, categories);
+								if (!mask) return p;
+								masks.set(p.id, mask);
+								return { ...p, input: mask.input };
+							});
+							return masks.size ? { ...msg, content } : msg;
+						}
+						if (msg.role === "tool" && masks.size)
+							return {
+								...msg,
+								content: msg.content.map((p) => {
+									const mask = p.name === "highlight" && masks.get(p.id);
+									if (!mask) return p;
+									if (
+										p.result.type === "text" &&
+										typeof p.result.value === "string"
+									)
+										return {
+											...p,
+											result: {
+												...p.result,
+												value: mask.receipt(p.result.value),
+											},
+										};
+									return p;
+								}),
+							};
+						return msg;
+					});
 				});
 		return actions?.close;
 	},

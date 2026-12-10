@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { readConfig } from "./config.ts";
-import { visibleItems } from "./context.ts";
 import { definition, highlight, passageLabel } from "./highlight.ts";
 import { installActions } from "./pi-action.ts";
 import { installIntent } from "./pi-intent.ts";
@@ -13,47 +12,9 @@ export default function (pi: ExtensionAPI) {
 	if (Object.values(categories).some((rule) => rule.model || rule.rewind))
 		installActions(pi, categories);
 	if (afterTools.length) installIntent(pi, afterTools);
-	if (Object.values(categories).some((rule) => rule.message))
+	if (Object.values(categories).some((rule) => rule.message || rule.mask))
 		pi.on("context_with_system", ({ messages }) => ({
 			messages: piMessages(messages, categories),
-		}));
-	if (Object.values(categories).some((rule) => rule.mask))
-		pi.on("context_with_system", ({ messages }) => ({
-			messages: messages.map((message) => {
-				if (message.role === "assistant")
-					return {
-						...message,
-						content: message.content.map((part) =>
-							part.type === "toolCall" &&
-							part.name === "highlight" &&
-							Array.isArray(part.arguments.items)
-								? {
-										...part,
-										arguments: {
-											...part.arguments,
-											items: visibleItems(part.arguments.items, categories),
-										},
-									}
-								: part,
-						),
-					};
-				if (
-					message.role === "toolResult" &&
-					message.toolName === "highlight" &&
-					message.details &&
-					typeof message.details === "object" &&
-					"items" in message.details &&
-					Array.isArray(message.details.items)
-				)
-					return {
-						...message,
-						details: {
-							...message.details,
-							items: visibleItems(message.details.items, categories),
-						},
-					};
-				return message;
-			}),
 		}));
 	pi.registerTool({
 		name: "highlight",

@@ -1,8 +1,18 @@
 import type { Message } from "./config.ts";
 import type { Categories } from "./highlight.ts";
 
-export function visibleItems<T>(items: T[], categories: Categories) {
-	return items.filter(
+export function hasItems(input: unknown): input is { items: unknown[] } {
+	return (
+		!!input &&
+		typeof input === "object" &&
+		"items" in input &&
+		Array.isArray(input.items)
+	);
+}
+
+export function maskFor(input: unknown, categories: Categories) {
+	if (!hasItems(input)) return;
+	const visible = input.items.map(
 		(item) =>
 			!(
 				item &&
@@ -12,6 +22,17 @@ export function visibleItems<T>(items: T[], categories: Categories) {
 				categories[item.kind]?.mask
 			),
 	);
+	if (!visible.includes(false)) return;
+	const keep = (_: unknown, i: number) => visible[i];
+	return {
+		input: { ...input, items: input.items.filter(keep) },
+		receipt(text: string) {
+			const rows: unknown = JSON.parse(text);
+			if (!Array.isArray(rows) || rows.length !== visible.length)
+				throw new Error("Highlight receipt does not match its items");
+			return JSON.stringify(rows.filter(keep));
+		},
+	};
 }
 
 export function messagesFor(categories: Categories, ...inputs: unknown[]) {

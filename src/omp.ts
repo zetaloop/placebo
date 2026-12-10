@@ -2,7 +2,6 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/exten
 import { jsx } from "@oh-my-pi/pi-tui";
 import { Value } from "typebox/value";
 import { readConfig } from "./config.ts";
-import { visibleItems } from "./context.ts";
 import {
 	definition,
 	highlight,
@@ -20,47 +19,11 @@ export default function (omp: ExtensionAPI) {
 	omp.on("before_agent_start", (event) => ({
 		systemPrompt: [...event.systemPrompt, tool.promptGuidelines.join("\n")],
 	}));
-	const masked = Object.values(categories).some((rule) => rule.mask);
-	const annotate = Object.values(categories).some((rule) => rule.message);
+	const project = Object.values(categories).some(
+		(rule) => rule.mask || rule.message,
+	);
 	omp.on("context", ({ messages }, ctx) => {
-		const context = annotate ? piMessages(messages, categories) : messages;
-		const projected = masked
-			? context.map((msg) => {
-					if (msg.role === "assistant")
-						return {
-							...msg,
-							content: msg.content.map((part) =>
-								part.type === "toolCall" &&
-								part.name === "highlight" &&
-								Array.isArray(part.arguments.items)
-									? {
-											...part,
-											arguments: {
-												...part.arguments,
-												items: visibleItems(part.arguments.items, categories),
-											},
-										}
-									: part,
-							),
-						};
-					if (
-						msg.role === "toolResult" &&
-						msg.toolName === "highlight" &&
-						msg.details &&
-						typeof msg.details === "object" &&
-						"items" in msg.details &&
-						Array.isArray(msg.details.items)
-					)
-						return {
-							...msg,
-							details: {
-								...msg.details,
-								items: visibleItems(msg.details.items, categories),
-							},
-						};
-					return msg;
-				})
-			: context;
+		const projected = project ? piMessages(messages, categories) : messages;
 		let trigger: { id: string; timestamp: number } | undefined;
 		if (
 			afterTools.length &&

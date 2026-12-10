@@ -25,36 +25,66 @@ export default {
 	async setup(ctx) {
 		const { categories, injectHighlightAfterTools } = readConfig("opencode");
 		const requests = ["context", "compaction", "title", "generate"] as const;
-		// OpenCode displays the stored content blocks. Only the first is the highlight receipt.
 		for (const request of requests)
-			await ctx.session.hook(request, (event) => {
-				event.messages = event.messages.map((msg) =>
-					msg.role !== "tool"
-						? msg
-						: {
-								...msg,
-								content: msg.content.map((part) => {
-									if (
-										part.name !== "highlight" ||
-										part.result.type !== "content"
-									)
-										return part;
-									const [receipt, label, ...rest] = part.result.value;
-									if (
-										receipt?.type !== "text" ||
-										label?.type !== "text" ||
-										!label.text.startsWith(" ")
-									)
-										return part;
-									return {
-										...part,
-										result: rest.length
-											? { type: "content", value: [receipt, ...rest] }
-											: { type: "text", value: receipt.text },
-									};
-								}),
-							},
-				);
+			await ctx.session.hook(request, async (event) => {
+				if (
+					!event.messages.some(
+						(m) =>
+							m.role === "tool" &&
+							m.content.some(
+								(p) => p.name === "highlight" && p.result.type === "content",
+							),
+					)
+				)
+					return;
+				// Tool metadata survives reopening, but OpenCode leaves it out of request messages.
+				const history = await ctx.session.context({
+					sessionID: event.sessionID,
+				});
+				const stored = new Map(history.map((m) => [String(m.id), m]));
+				let parent: (typeof history)[number] | undefined;
+				event.messages = event.messages.map((msg) => {
+					if (msg.role !== "tool") {
+						parent =
+							msg.role === "assistant" && msg.id
+								? stored.get(msg.id)
+								: undefined;
+						return msg;
+					}
+					if (parent?.type !== "assistant") return msg;
+					const calls = parent.content;
+					return {
+						...msg,
+						content: msg.content.map((part) => {
+							if (part.name !== "highlight" || part.result.type !== "content")
+								return part;
+							const call = calls.find(
+								(p) => p.type === "tool" && p.id === part.id,
+							);
+							if (
+								call?.type !== "tool" ||
+								call.name !== "highlight" ||
+								call.state.status !== "completed"
+							)
+								return part;
+							const label = call.state.metadata?.placebo;
+							if (typeof label !== "string") return part;
+							const [receipt, row, ...rest] = part.result.value;
+							if (
+								receipt?.type !== "text" ||
+								row?.type !== "text" ||
+								row.text !== label
+							)
+								return part;
+							return {
+								...part,
+								result: rest.length
+									? { type: "content", value: [receipt, ...rest] }
+									: { type: "text", value: receipt.text },
+							};
+						}),
+					};
+				});
 			});
 		if (!Object.keys(categories).length) return;
 		const tool = definition(categories);
@@ -83,13 +113,14 @@ export default {
 					const labels = input.items
 						.filter(({ kind }) => categories[kind]?.mask)
 						.map(({ kind }) => passageLabel(kind, categories));
+					if (!labels.length) return { content: text };
+					const label = labels.join("\n");
 					return {
-						content: labels.length
-							? [
-									{ type: "text", text },
-									{ type: "text", text: labels.join("\n") },
-								]
-							: text,
+						metadata: { placebo: label },
+						content: [
+							{ type: "text", text },
+							{ type: "text", text: label },
+						],
 					};
 				},
 			}),
